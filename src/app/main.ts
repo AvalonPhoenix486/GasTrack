@@ -8,7 +8,7 @@ import type { BackupContent } from './backup/format.ts';
 import { LastBackupStore } from './backup/lastBackup.ts';
 import type { LastBackup } from './backup/lastBackup.ts';
 import { restoreBackup } from './backup/restore.ts';
-import { createBackup, inspectBackup, uniqueZipName } from './backup/service.ts';
+import { BACKUP_FOLDER, createBackup, inspectBackup, uniqueZipName } from './backup/service.ts';
 import type { InspectedBackup } from './backup/service.ts';
 import { browserBackupStore, nativeBackupStore } from './backup/store.ts';
 import type { BackupStore, NativeBackupPlugin } from './backup/store.ts';
@@ -100,6 +100,7 @@ function extras(today: string): Extras {
     storedCount: cycles.length,
     version: APP_VERSION,
     lastBackup,
+    canOpenBackup: isNativeApp(),
     pendingRestore: pendingBackup === null ? null : {
       createdAt: pendingBackup.info.createdAt, appVersion: pendingBackup.info.appVersion,
       formatVersion: pendingBackup.info.formatVersion, summary: pendingBackup.summary,
@@ -200,7 +201,7 @@ async function createBackupNow(): Promise<void> {
   busy = true;
   setBusy(true);
   ui = { ...ui, backupError: null };
-  let savedName: string | null = null;
+  let done = false;
   try {
     const now = new Date();
     const m = messages();
@@ -208,17 +209,30 @@ async function createBackupNow(): Promise<void> {
     const store = backupStore();
     const name = await uniqueZipName(created.zipName, now, (n) => store.exists(n));
     const saved = await store.save(name, created.zip);
-    lastBackup = { name: saved.name, location: saved.location, createdAt: created.createdAt, cycles: created.summary.total };
+    lastBackup = { name: saved.name, location: saved.location, createdAt: created.createdAt, cycles: created.summary.total, uri: saved.uri, size: saved.size };
     lastBackupStore.save(lastBackup);
-    savedName = saved.name;
+    done = true;
   } catch (error) {
     backupFail(error);
   } finally {
     busy = false;
+    if (done) ui = { ...ui, sheet: { kind: 'backupDone' } };
     refresh();
     setBusy(false);
   }
-  if (savedName !== null) showToast(messages().backup.created(savedName));
+}
+
+/** Abre a pasta/arquivo do ultimo backup no app de arquivos do Android. Falha: mostra onde procurar. */
+async function openBackup(what: 'folder' | 'file'): Promise<void> {
+  try {
+    const plugin = (window as unknown as { Capacitor?: { Plugins?: { GasTrackBackupStorage?: NativeBackupPlugin } } }).Capacitor?.Plugins?.GasTrackBackupStorage;
+    if (plugin === undefined || lastBackup === null) throw new Error('plugin ausente');
+    if (what === 'folder') await plugin.openFolder({ folder: BACKUP_FOLDER });
+    else await plugin.openFile({ uri: lastBackup.uri });
+  } catch (error) {
+    console.warn('Nao foi possivel abrir o backup', error);
+    showToast(messages().backup.openFailed, 'error');
+  }
 }
 
 /** Importar, passo 1: valida o ZIP inteiro e mostra o resumo. Os dados atuais nao sao alterados. */
@@ -331,6 +345,8 @@ async function start(): Promise<void> {
       }, messages().sheets.imported(toImport.length));
     },
     onCreateBackup: () => void createBackupNow(),
+    onOpenBackupFolder: () => void openBackup('folder'),
+    onOpenBackupFile: () => void openBackup('file'),
     onBackupFile: (bytes) => void inspectBackupFile(bytes),
     onBackupFileFailed: () => { ui = { ...ui, backupError: messages().backup.fileReadFailed }; refresh(); },
     onConfirmRestore: () => {

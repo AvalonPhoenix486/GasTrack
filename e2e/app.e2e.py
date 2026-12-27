@@ -669,7 +669,9 @@ def main():
             page.get_by_role('button', name='Criar backup', exact=True).click()
         assert dl.value.suggested_filename == 'GasTrack_Backup_2026-11-23.zip', dl.value.suggested_filename
         zpath = Path('/tmp/gastrack-e2e-backup.zip'); dl.value.save_as(zpath)
-        toast(page, 'Backup criado: GasTrack_Backup_2026-11-23.zip')
+        expect(dialog(page)).to_contain_text('Backup salvo')
+        expect(dialog(page)).to_contain_text('GasTrack_Backup_2026-11-23.zip')
+        dialog(page).get_by_role('button', name='Fechar').click()
         expect(page.locator('#backup-last')).to_contain_text('GasTrack_Backup_2026-11-23.zip')
         assert stored(page) == {**before}, 'criar backup nao pode mudar os dados'
         zf = zipfile.ZipFile(zpath)
@@ -740,7 +742,10 @@ def main():
           window.Capacitor = { isNativePlatform: () => true, Plugins: { GasTrackBackupStorage: {
             exists: async ({folder, name}) => ({ exists: (folder + '/' + name) in window.__files }),
             save: async ({folder, name, data}) => { window.__calls.push(folder); const k = folder + '/' + name;
-              if (k in window.__files) throw new Error('exists'); window.__files[k] = data; return { name, path: 'Documents/' + k }; } } } };
+              if (k in window.__files) throw new Error('exists'); window.__files[k] = data;
+              return { name, path: 'Documents/' + k, uri: 'content://media/external_primary/file/' + Object.keys(window.__files).length, size: data.length }; },
+            openFolder: async ({folder}) => { window.__opened = ['folder', folder]; },
+            openFile: async ({uri}) => { window.__opened = ['file', uri]; } } } };
         """)
         page.reload()
         seed(page, orig_cycles)
@@ -748,13 +753,23 @@ def main():
         expect(page.get_by_role('button', name='Baixar arquivo')).to_have_count(0)
         for _ in range(3):
             page.get_by_role('button', name='Criar backup', exact=True).click()
-            page.wait_for_function('document.getElementById("app").getAttribute("aria-busy") !== "true"')
+            expect(dialog(page)).to_contain_text('Backup salvo')
+            expect(dialog(page)).to_contain_text('Documentos/GasTrack Backups')
+            expect(dialog(page)).to_contain_text('Gravado e conferido')
+            if _ == 0:
+                dialog(page).get_by_role('button', name='Abrir pasta').click()
+                assert page.evaluate('window.__opened') == ['folder', 'GasTrack Backups']
+                dialog(page).get_by_role('button', name='Abrir arquivo').click()
+                assert page.evaluate('window.__opened')[0] == 'file'
+            dialog(page).get_by_role('button', name='Fechar').click()
         names = sorted(page.evaluate('Object.keys(window.__files)'))
         assert len(names) == 3 and len(set(names)) == 3, names
         assert all(n.startswith('GasTrack Backups/GasTrack_Backup_2026-11-23') and n.endswith('.zip') for n in names), names
         assert 'GasTrack Backups/GasTrack_Backup_2026-11-23.zip' in names
         assert set(page.evaluate('window.__calls')) == {'GasTrack Backups'}
-        expect(page.locator('#backup-last')).to_contain_text('Documents/GasTrack Backups/GasTrack_Backup_2026-11-23_')
+        expect(page.locator('#backup-last')).to_contain_text('Documentos/GasTrack Backups')
+        expect(page.locator('#backup-last')).to_contain_text('GasTrack_Backup_2026-11-23_')
+        page.locator('#backup-last').get_by_role('button', name='Abrir pasta').click()
         saved = base64.b64decode(page.evaluate('window.__files["GasTrack Backups/GasTrack_Backup_2026-11-23.zip"]'))
         assert zipfile.ZipFile(io.BytesIO(saved)).testzip() is None
         assert [c['id'] for c in _j.loads(zipfile.ZipFile(io.BytesIO(saved)).read('Backup_2026-11-23.json'))['data']['cycles']] == [c['id'] for c in orig_cycles]

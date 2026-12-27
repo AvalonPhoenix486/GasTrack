@@ -250,17 +250,20 @@ test('armazenamento Android: pasta "GasTrack Backups", dados em base64, nao sobr
   const files = new Set<string>();
   const store = nativeBackupStore({
     exists: ({ name }) => Promise.resolve({ exists: files.has(name) }),
-    save: (o) => { calls.push(o); files.add(o.name); return Promise.resolve({ name: o.name, path: `Documents/${o.folder}/${o.name}` }); },
+    save: (o) => { calls.push(o); files.add(o.name); return Promise.resolve({ name: o.name, path: `Documents/${o.folder}/${o.name}`, uri: 'content://media/external_primary/file/1', size: 3 }); },
+    openFolder: () => Promise.resolve(), openFile: () => Promise.resolve(),
   });
   const b = make();
   const name = await uniqueZipName(b.zipName, NOW, (n) => store.exists(n));
   const saved = await store.save(name, b.zip);
   assert.equal(saved.location, 'Documents/GasTrack Backups/GasTrack_Backup_2026-12-27.zip');
+  assert.equal(saved.uri, 'content://media/external_primary/file/1');
+  assert.equal(saved.size, 3);
   assert.equal((calls[0] as { folder: string }).folder, 'GasTrack Backups');
   assert.deepEqual(Uint8Array.from(Buffer.from((calls[0] as { data: string }).data, 'base64')), b.zip);
   assert.equal(await uniqueZipName(b.zipName, NOW, (n) => store.exists(n)), 'GasTrack_Backup_2026-12-27_074605.zip');
   assert.equal(toBase64(new Uint8Array(70000).fill(255)).length, Math.ceil(70000 / 3) * 4);
-  const failing = nativeBackupStore({ exists: () => Promise.resolve({ exists: false }), save: () => Promise.reject(new Error('EACCES')) });
+  const failing = nativeBackupStore({ exists: () => Promise.resolve({ exists: false }), save: () => Promise.reject(new Error('EACCES')), openFolder: () => Promise.resolve(), openFile: () => Promise.resolve() });
   await rejects(failing.save('x.zip', new Uint8Array(1)), 'storage');
 });
 
@@ -269,4 +272,12 @@ test('armazenamento no navegador: baixa o arquivo com o nome padrao', async () =
   const saved = await browserBackupStore((n) => got.push(n)).save('GasTrack_Backup_2026-12-27.zip', make().zip);
   assert.deepEqual(got, ['GasTrack_Backup_2026-12-27.zip']);
   assert.equal(saved.name, 'GasTrack_Backup_2026-12-27.zip');
+});
+
+test('texto do local: Documents vira Documentos e o nome do arquivo sai do caminho', async () => {
+  const { placeText, sizeText } = await import('../view/parts.ts');
+  assert.equal(placeText('Documents/GasTrack Backups/a.zip', 'a.zip', 'Documentos'), 'Documentos/GasTrack Backups');
+  assert.equal(placeText('Downloads', 'a.zip', 'Documentos'), 'Downloads');
+  assert.equal(sizeText(900), '900 B');
+  assert.equal(sizeText(2048), '2 KB');
 });

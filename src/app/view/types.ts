@@ -18,6 +18,7 @@ export type Sheet =
   | { readonly kind: 'clear' }
   | { readonly kind: 'import' }
   | { readonly kind: 'restore' }
+  | { readonly kind: 'backupDone' }
   | null;
 
 export interface UiState {
@@ -46,6 +47,8 @@ export interface Extras {
   readonly storedCount: number;
   readonly version: string;
   readonly lastBackup: LastBackup | null;
+  /** App Android: da para abrir a pasta/arquivo no app de arquivos. */
+  readonly canOpenBackup: boolean;
   /** Backup ZIP ja verificado, aguardando a confirmacao do usuario. */
   readonly pendingRestore: PendingRestoreInfo | null;
 }
@@ -86,6 +89,8 @@ export interface Handlers {
   onConfirmImport(): void;
   onConfirmClear(): void;
   onCreateBackup(): void;
+  onOpenBackupFolder(): void;
+  onOpenBackupFile(): void;
   onBackupFile(bytes: Uint8Array): void;
   onBackupFileFailed(): void;
   onConfirmRestore(): void;

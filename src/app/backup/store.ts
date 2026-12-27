@@ -7,8 +7,11 @@ import { BackupArchiveError } from './format.ts';
 
 export interface SavedBackup {
   readonly name: string;
-  /** Texto para mostrar ao usuario: onde encontrar o arquivo. */
+  /** Onde o Android gravou, como informado pelo sistema (ex.: "Documents/GasTrack Backups/arquivo.zip"). */
   readonly location: string;
+  /** content:// do arquivo (vazio fora do Android moderno). */
+  readonly uri: string;
+  readonly size: number;
 }
 
 export interface BackupStore {
@@ -20,7 +23,10 @@ export interface BackupStore {
 /** Contrato do plugin nativo GasTrackBackupStorage (plugins/gastrack-backup-storage). */
 export interface NativeBackupPlugin {
   exists(options: { folder: string; name: string }): Promise<{ exists: boolean }>;
-  save(options: { folder: string; name: string; data: string }): Promise<{ name: string; path: string }>;
+  /** Resolve so depois de reler o arquivo no armazenamento e conferir nome, pasta, tamanho e conteudo. */
+  save(options: { folder: string; name: string; data: string }): Promise<{ name: string; path: string; uri: string; size: number }>;
+  openFolder(options: { folder: string }): Promise<void>;
+  openFile(options: { uri: string }): Promise<void>;
 }
 
 export function toBase64(bytes: Uint8Array): string {
@@ -37,7 +43,7 @@ export function nativeBackupStore(plugin: NativeBackupPlugin): BackupStore {
     async save(name, bytes) {
       try {
         const r = await plugin.save({ folder: BACKUP_FOLDER, name, data: toBase64(bytes) });
-        return { name: r.name, location: r.path };
+        return { name: r.name, location: r.path, uri: r.uri, size: r.size };
       } catch (error) {
         throw new BackupArchiveError('storage', String(error));
       }
@@ -51,7 +57,7 @@ export function browserBackupStore(download: (name: string, bytes: Uint8Array) =
     save(name, bytes) {
       try {
         download(name, bytes);
-        return Promise.resolve({ name, location: 'Downloads' });
+        return Promise.resolve({ name, location: 'Downloads', uri: '', size: bytes.length });
       } catch (error) {
         return Promise.reject(new BackupArchiveError('storage', String(error)));
       }

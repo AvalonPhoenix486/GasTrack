@@ -9,6 +9,9 @@ export interface LastBackup {
   /** ISO 8601 com fuso, o mesmo created_at do JSON. */
   readonly createdAt: string;
   readonly cycles: number;
+  /** content:// para abrir o arquivo; vazio quando nao ha como abrir. */
+  readonly uri: string;
+  readonly size: number;
 }
 
 export class LastBackupStore {
@@ -24,7 +27,10 @@ export class LastBackupStore {
       if (raw === null) return null;
       const v = JSON.parse(raw) as Record<string, unknown>;
       if (typeof v['name'] !== 'string' || typeof v['location'] !== 'string' || typeof v['createdAt'] !== 'string' || typeof v['cycles'] !== 'number') return null;
-      return { name: v['name'], location: v['location'], createdAt: v['createdAt'], cycles: v['cycles'] };
+      return {
+        name: v['name'], location: v['location'], createdAt: v['createdAt'], cycles: v['cycles'],
+        uri: typeof v['uri'] === 'string' ? v['uri'] : '', size: typeof v['size'] === 'number' ? v['size'] : 0,
+      };
     } catch {
       return null;
     }

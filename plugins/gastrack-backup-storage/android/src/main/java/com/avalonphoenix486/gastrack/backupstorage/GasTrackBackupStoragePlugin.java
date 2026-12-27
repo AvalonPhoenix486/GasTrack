@@ -1,13 +1,11 @@
 package com.avalonphoenix486.gastrack.backupstorage;
 
 import android.Manifest;
-import android.content.ContentResolver;
-import android.content.ContentValues;
-import android.database.Cursor;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
+import android.provider.DocumentsContract;
 import android.util.Base64;
 
 import com.getcapacitor.JSObject;
@@ -19,23 +17,16 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-
-/**
- * Grava o ZIP de backup em Documents/{pasta}/ onde o usuario o encontra no gerenciador de arquivos.
- * Android 10+ (API 29): MediaStore, sem permissao. Android 9 e anterior: arquivo direto + WRITE_EXTERNAL_STORAGE.
- * Nunca sobrescreve: se o nome ja existir, falha.
- */
+/** Ponte Capacitor para BackupFiles (gravar, conferir, abrir pasta/arquivo). Nunca sobrescreve. */
 @CapacitorPlugin(
     name = "GasTrackBackupStorage",
     permissions = { @Permission(alias = "legacyStorage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }) }
 )
 public class GasTrackBackupStoragePlugin extends Plugin {
 
-    private static final String ZIP_MIME = "application/zip";
+    private BackupFiles files() {
+        return new BackupFiles(getContext());
+    }
 
     @PluginMethod
     public void exists(PluginCall call) {
@@ -47,7 +38,7 @@ public class GasTrackBackupStoragePlugin extends Plugin {
         }
         try {
             JSObject out = new JSObject();
-            out.put("exists", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? existsMediaStore(folder, name) : legacyFile(folder, name).exists());
+            out.put("exists", files().exists(folder, name));
             call.resolve(out);
         } catch (Exception e) {
             call.reject("Falha ao consultar a pasta de backups: " + e.getMessage(), e);
@@ -78,14 +69,64 @@ public class GasTrackBackupStoragePlugin extends Plugin {
             return;
         }
         try {
-            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
-            String path = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? saveMediaStore(folder, name, bytes) : saveLegacy(folder, name, bytes);
+            BackupFiles.Saved saved = files().save(folder, name, Base64.decode(data, Base64.DEFAULT));
             JSObject out = new JSObject();
-            out.put("name", name);
-            out.put("path", path);
+            out.put("name", saved.name);
+            out.put("path", saved.path);
+            out.put("folderPath", saved.folderPath);
+            out.put("uri", saved.uri);
+            out.put("size", saved.size);
+            out.put("verified", true);
             call.resolve(out);
         } catch (Exception e) {
             call.reject("Falha ao gravar o backup: " + e.getMessage(), e);
+        }
+    }
+
+    /** Abre o app de arquivos na pasta de backups. Sem app que trate o pedido, rejeita (a tela mostra o caminho). */
+    @PluginMethod
+    public void openFolder(PluginCall call) {
+        String folder = safeSegment(call.getString("folder"));
+        if (folder == null) {
+            call.reject("Pasta invalida");
+            return;
+        }
+        Uri dir = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/" + folder);
+        Intent intent = new Intent(Intent.ACTION_VIEW)
+            .setDataAndType(dir, DocumentsContract.Document.MIME_TYPE_DIR)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        start(call, intent);
+    }
+
+    /** Abre o ZIP; sem app que abra ZIP, oferece compartilhar. */
+    @PluginMethod
+    public void openFile(PluginCall call) {
+        String uri = call.getString("uri");
+        if (uri == null || !uri.startsWith("content://media/")) {
+            call.reject("Arquivo invalido");
+            return;
+        }
+        Uri item = Uri.parse(uri);
+        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(item, "application/zip")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            getContext().startActivity(view);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            Intent send = new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, item)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            start(call, Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+    }
+
+    private void start(PluginCall call, Intent intent) {
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("Nenhum aplicativo disponivel para abrir");
+        } catch (RuntimeException e) {
+            call.reject("Falha ao abrir: " + e.getMessage(), e);
         }
     }
 
@@ -93,63 +134,5 @@ public class GasTrackBackupStoragePlugin extends Plugin {
     private static String safeSegment(String s) {
         if (s == null || s.isEmpty() || s.equals(".") || s.equals("..") || s.indexOf('/') >= 0 || s.indexOf('\\') >= 0 || s.indexOf('\0') >= 0) return null;
         return s;
-    }
-
-    private static String relativePath(String folder) {
-        return Environment.DIRECTORY_DOCUMENTS + "/" + folder + "/";
-    }
-
-    private static File legacyFile(String folder, String name) {
-        return new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), folder), name);
-    }
-
-    private boolean existsMediaStore(String folder, String name) {
-        ContentResolver resolver = getContext().getContentResolver();
-        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        String[] projection = { MediaStore.MediaColumns._ID };
-        String selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=?";
-        try (Cursor c = resolver.query(collection, projection, selection, new String[] { relativePath(folder), name }, null)) {
-            return c != null && c.moveToFirst();
-        }
-    }
-
-    private String saveMediaStore(String folder, String name, byte[] bytes) throws IOException {
-        if (existsMediaStore(folder, name)) throw new IOException("ja existe um arquivo com esse nome");
-        ContentResolver resolver = getContext().getContentResolver();
-        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, ZIP_MIME);
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath(folder));
-        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        Uri item = resolver.insert(collection, values);
-        if (item == null) throw new IOException("o Android recusou criar o arquivo");
-        try (OutputStream out = resolver.openOutputStream(item, "w")) {
-            if (out == null) throw new IOException("nao foi possivel abrir o arquivo para escrita");
-            out.write(bytes);
-            out.flush();
-        } catch (IOException | RuntimeException e) {
-            resolver.delete(item, null, null); // nao deixa arquivo pela metade
-            throw e;
-        }
-        ContentValues done = new ContentValues();
-        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        resolver.update(item, done, null, null);
-        return "Documents/" + folder + "/" + name;
-    }
-
-    private String saveLegacy(String folder, String name, byte[] bytes) throws IOException {
-        File file = legacyFile(folder, name);
-        File dir = file.getParentFile();
-        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("nao foi possivel criar a pasta");
-        if (file.exists()) throw new IOException("ja existe um arquivo com esse nome");
-        try (FileOutputStream out = new FileOutputStream(file)) {
-            out.write(bytes);
-            out.getFD().sync();
-        } catch (IOException e) {
-            file.delete();
-            throw e;
-        }
-        return "Documents/" + folder + "/" + name;
     }
 }

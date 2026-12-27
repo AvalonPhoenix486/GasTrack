@@ -120,3 +120,13 @@ export function emptyState(art: HTMLElement | null, title: string, text: string,
 export function whenText(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 }
+
+/** Pasta do arquivo, como o usuario a ve ("Documents/GasTrack Backups/x.zip" -> "Documentos/GasTrack Backups"). */
+export function placeText(location: string, name: string, documentsLabel: string): string {
+  const folder = location.endsWith(`/${name}`) ? location.slice(0, -name.length - 1) : location;
+  return folder.startsWith('Documents/') ? `${documentsLabel}/${folder.slice('Documents/'.length)}` : folder;
+}
+
+export function sizeText(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
