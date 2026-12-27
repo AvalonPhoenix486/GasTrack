@@ -162,6 +162,16 @@ Status: registrada; nao ha decisao tecnica pendente.
 - Outras abas voltam para Inicio (nao por caminho percorrido entre abas).
 - Nao testado em aparelho real: so E2E com o plugin simulado.
 
+## D024 - Backup completo em ZIP (PDF + JSON), salvo em Documents/GasTrack Backups
+
+- Antes: `src/app/backup.ts` exportava so os ciclos como texto JSON (copiar/colar/baixar). Preferencias (idioma, animacoes, lembretes, aviso) e tema ficavam de fora. Esse mecanismo continua disponivel, sem mudanca, abaixo da nova area.
+- Agora: um ZIP `GasTrack_Backup_YYYY-MM-DD.zip` com `Backup_YYYY-MM-DD.pdf` (consulta humana) e `Backup_YYYY-MM-DD.json` (unica fonte da restauracao). Mesmo dia: `_HHMMSS`, depois `_HHMMSS_N`; nunca sobrescreve.
+- JSON: `format`, `backup_format_version` (1), `app_version`, `created_at`, `data {cycles, settings, theme}`, `integrity {SHA-256 de data em JSON canonico}`. O PDF traz o mesmo checksum em texto; a importacao confere que PDF e JSON sao do mesmo conjunto. Versao futura do formato e recusada antes de qualquer restauracao.
+- Sem bibliotecas novas de JS: a tela e compilada por `tsc` sem bundler, entao `jszip`/`pdf-lib` nao poderiam ser importados. Escritos em `src/app/backup/`: ZIP (escrita "stored"; leitura stored/deflate com limites, CRC, nomes seguros), PDF minimo (A4, Helvetica/Courier), SHA-256. Leitura de deflate usa `DecompressionStream` do WebView.
+- Android: plugin Capacitor local `plugins/gastrack-backup-storage` (dependencia `file:`). Android 10+ grava via MediaStore em `Documents/GasTrack Backups/`, sem permissao; Android 9 e anterior usa arquivo direto com `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion=28`). Motivo: `@capacitor/filesystem` em Android 11+ so acessa arquivos criados pelo proprio app, o que nao garantiria pasta publica.
+- Restauracao: valida tudo antes (nada muda), pede confirmacao explicita, aplica ciclos, preferencias e tema; falha em qualquer passo -> volta aos valores anteriores do armazenamento. ZIP: no maximo 8 entradas, 20 MB por entrada, sem criptografia/ZIP64.
+- Status: implementado e testado (unitarios e E2E no Chromium, com o plugin nativo simulado). O plugin Java/Gradle so compila no CI. NAO testado em aparelho real.
+
 ## Decisoes de produto pendentes
 
 > Historico preservado. PD-001 e PD-002 abaixo foram RESOLVIDAS na etapa R4 (D019 e D020); o texto original e mantido como registro do que estava pendente.

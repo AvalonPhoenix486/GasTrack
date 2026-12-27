@@ -3,19 +3,28 @@ import { listCycles } from '../core/domain/cycles/index.ts';
 import type { CycleChanges, Cycle } from '../core/domain/cycles/index.ts';
 import { APP_VERSION } from './appInfo.ts';
 import { exportBackup, parseBackup } from './backup.ts';
+import { BackupArchiveError } from './backup/format.ts';
+import type { BackupContent } from './backup/format.ts';
+import { LastBackupStore } from './backup/lastBackup.ts';
+import type { LastBackup } from './backup/lastBackup.ts';
+import { restoreBackup } from './backup/restore.ts';
+import { createBackup, inspectBackup, uniqueZipName } from './backup/service.ts';
+import type { InspectedBackup } from './backup/service.ts';
+import { browserBackupStore, nativeBackupStore } from './backup/store.ts';
+import type { BackupStore, NativeBackupPlugin } from './backup/store.ts';
 import { GasTrackController } from './controller.ts';
 import { messagesFor, resolveLocale } from './i18n/index.ts';
 import { backTarget, navDepth } from './navigation.ts';
-import { LocalStorageCycleRepository } from './localStorageRepository.ts';
+import { LocalStorageCycleRepository, STORAGE_KEY } from './localStorageRepository.ts';
 import { localCivilDate } from './localDate.ts';
 import { describeError } from './messages.ts';
-import { ThemeStore, nextTheme } from './preferences.ts';
+import { THEME_KEY, ThemeStore, nextTheme } from './preferences.ts';
 import {
-  applyAppearance, bind, copyText, downloadText, focusView, onBecameVisible, render, runSplash, setBusy, showError, showNotice, showToast,
+  applyAppearance, bind, copyText, downloadBytes, downloadText, focusView, onBecameVisible, render, runSplash, setBusy, showError, showNotice, showToast,
 } from './render.ts';
 import type { Extras, Sheet, UiState } from './render.ts';
 import { buildScreen } from './screen.ts';
-import { SettingsStore, animationsEnabled } from './settings.ts';
+import { SETTINGS_KEY, SettingsStore, animationsEnabled } from './settings.ts';
 import type { Settings } from './settings.ts';
 
 const controller = new GasTrackController(
@@ -24,6 +33,7 @@ const controller = new GasTrackController(
 );
 const themeStore = new ThemeStore(() => window.localStorage);
 const settingsStore = new SettingsStore(() => window.localStorage);
+const lastBackupStore = new LastBackupStore(() => window.localStorage);
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function currentLocale(settings: Settings) {
@@ -33,10 +43,13 @@ function currentLocale(settings: Settings) {
 const initialSettings = settingsStore.load();
 let ui: UiState = {
   tab: 'home', settingsPage: null, sheet: null, sort: 'recent', yearFilter: 'all', expandedId: null,
-  theme: themeStore.load(), settings: initialSettings, locale: currentLocale(initialSettings), importDraft: '', importError: null,
+  theme: themeStore.load(), settings: initialSettings, locale: currentLocale(initialSettings), importDraft: '', importError: null, backupError: null,
 };
 let busy = false;
 let pendingImport: readonly Cycle[] = [];
+/** Backup ZIP ja validado, aguardando a confirmacao. Nada dos dados atuais foi tocado. */
+let pendingBackup: InspectedBackup | null = null;
+let lastBackup: LastBackup | null = lastBackupStore.load();
 let depth = 0; // entradas de historico empurradas (web) para o botao Voltar
 let ignorePop = 0;
 
@@ -86,10 +99,16 @@ function extras(today: string): Extras {
     pendingImportCount: pendingImport.length,
     storedCount: cycles.length,
     version: APP_VERSION,
+    lastBackup,
+    pendingRestore: pendingBackup === null ? null : {
+      createdAt: pendingBackup.info.createdAt, appVersion: pendingBackup.info.appVersion,
+      formatVersion: pendingBackup.info.formatVersion, summary: pendingBackup.summary,
+    },
   };
 }
 
 function refresh(): void {
+  if (ui.sheet?.kind !== 'restore') pendingBackup = null;
   syncHistory();
   const today = localCivilDate();
   applyAppearance({ theme: ui.theme, animations: animationsEnabled(ui.settings.motion, reducedMotion.matches), locale: ui.locale });
@@ -155,6 +174,92 @@ function setTheme(theme: UiState['theme'], announce: boolean): void {
   else if (announce) showToast(m.theme.changed(m.theme[theme]));
 }
 
+/** Android: plugin local GasTrackBackupStorage (Documents/GasTrack Backups). Navegador: download. */
+function backupStore(): BackupStore {
+  if (!isNativeApp()) return browserBackupStore((name, bytes) => downloadBytes(name, bytes, 'application/zip'));
+  const cap = (window as unknown as { Capacitor?: { Plugins?: { GasTrackBackupStorage?: NativeBackupPlugin } } }).Capacitor;
+  const plugin = cap?.Plugins?.GasTrackBackupStorage;
+  if (plugin === undefined) throw new BackupArchiveError('storage', 'plugin GasTrackBackupStorage ausente');
+  return nativeBackupStore(plugin);
+}
+
+/** Mostra o erro na area de backup. Erro desconhecido tambem vai ao console. */
+function backupFail(error: unknown): void {
+  const message = describeError(error, ui.locale);
+  if (message === null) console.error(error);
+  ui = { ...ui, backupError: message ?? messages().common.unexpected };
+}
+
+/** Copia consistente: lida de uma vez, com a interface travada (busy), antes de qualquer await. */
+function backupContent(): BackupContent {
+  return { cycles: listCycles(controller.history), settings: ui.settings, theme: ui.theme };
+}
+
+async function createBackupNow(): Promise<void> {
+  if (busy) return;
+  busy = true;
+  setBusy(true);
+  ui = { ...ui, backupError: null };
+  let savedName: string | null = null;
+  try {
+    const now = new Date();
+    const m = messages();
+    const created = createBackup(backupContent(), { now, appVersion: APP_VERSION, messages: m, locale: ui.locale });
+    const store = backupStore();
+    const name = await uniqueZipName(created.zipName, now, (n) => store.exists(n));
+    const saved = await store.save(name, created.zip);
+    lastBackup = { name: saved.name, location: saved.location, createdAt: created.createdAt, cycles: created.summary.total };
+    lastBackupStore.save(lastBackup);
+    savedName = saved.name;
+  } catch (error) {
+    backupFail(error);
+  } finally {
+    busy = false;
+    refresh();
+    setBusy(false);
+  }
+  if (savedName !== null) showToast(messages().backup.created(savedName));
+}
+
+/** Importar, passo 1: valida o ZIP inteiro e mostra o resumo. Os dados atuais nao sao alterados. */
+async function inspectBackupFile(bytes: Uint8Array): Promise<void> {
+  if (busy) return;
+  busy = true;
+  setBusy(true);
+  try {
+    pendingBackup = await inspectBackup(bytes);
+    ui = { ...ui, backupError: null, sheet: { kind: 'restore' } };
+  } catch (error) {
+    pendingBackup = null;
+    console.warn('Backup ZIP recusado', error);
+    backupFail(error);
+  } finally {
+    busy = false;
+    refresh();
+    setBusy(false);
+  }
+}
+
+/** Importar, passo 2 (apos a confirmacao): troca os dados; se qualquer passo falhar, volta ao estado anterior. */
+async function restorePending(): Promise<void> {
+  const pending = pendingBackup;
+  if (pending === null) return;
+  const content = pending.info.content;
+  const keys = [STORAGE_KEY, SETTINGS_KEY, THEME_KEY];
+  await restoreBackup(content, {
+    snapshot: () => keys.map((k) => [k, window.localStorage.getItem(k)] as const),
+    replaceCycles: async (cycles) => { await controller.replaceAll(cycles); },
+    saveSettings: (s) => settingsStore.save(s),
+    saveTheme: (t) => themeStore.save(t),
+    rollback: async (before) => {
+      for (const [k, v] of before) { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); }
+      await controller.load();
+    },
+  });
+  pendingBackup = null;
+  ui = { ...ui, settings: content.settings, theme: content.theme, locale: currentLocale(content.settings), expandedId: null, yearFilter: 'all', backupError: null };
+}
+
 type BackPlugin = { addListener(e: 'backButton', cb: () => void): unknown; exitApp(): unknown };
 
 /** Android: o plugin App (sem listener, o Voltar fecha o app). Na raiz, sai; senao sobe um nivel. */
@@ -172,7 +277,7 @@ async function start(): Promise<void> {
     onSettingsPage: (page) => {
       if (page === null) { goBack(); return; } // o Voltar da tela e o do Android: um so mecanismo
       if (busy) return;
-      ui = { ...ui, settingsPage: page, importError: null }; refresh(); focusView();
+      ui = { ...ui, settingsPage: page, importError: null, backupError: null }; refresh(); focusView();
     },
     onOpenSheet: openSheet,
     onCloseSheet: () => { goBack(); },
@@ -224,6 +329,14 @@ async function start(): Promise<void> {
         pendingImport = [];
         ui = { ...ui, importDraft: '', importError: null, expandedId: null, yearFilter: 'all' };
       }, messages().sheets.imported(toImport.length));
+    },
+    onCreateBackup: () => void createBackupNow(),
+    onBackupFile: (bytes) => void inspectBackupFile(bytes),
+    onBackupFileFailed: () => { ui = { ...ui, backupError: messages().backup.fileReadFailed }; refresh(); },
+    onConfirmRestore: () => {
+      const n = pendingBackup?.summary.total ?? 0;
+      const language = pendingBackup?.info.content.settings.language ?? ui.settings.language;
+      void act(restorePending, messagesFor(currentLocale({ ...ui.settings, language })).backup.restored(n));
     },
     onConfirmClear: () => void act(async () => {
       await controller.clearAll();

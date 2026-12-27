@@ -20,7 +20,8 @@
   "dependencies": {
     "@capacitor/core": "8.6.2",
     "@capacitor/android": "8.6.2",
-    "@capacitor/app": "8.1.0"
+    "@capacitor/app": "8.1.0",
+    "gastrack-backup-storage": "file:plugins/gastrack-backup-storage"
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2",

@@ -53,6 +53,11 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Verify backup storage plugin is registered
+        run: |
+          cat android/app/src/main/assets/capacitor.plugins.json
+          grep -q 'GasTrackBackupStoragePlugin' android/app/src/main/assets/capacitor.plugins.json
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
@@ -62,6 +67,13 @@ jobs:
           AAPT2="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | sort -V | tail -1)"
           echo "aapt2: $AAPT2"
           python3 scripts/verify-apk-icons.py android/app/build/outputs/apk/debug/app-debug.apk "$AAPT2"
+
+      - name: Verify backup storage plugin inside the APK
+        run: |
+          mkdir -p /tmp/apk-dex && cd /tmp/apk-dex
+          unzip -q -o "$GITHUB_WORKSPACE"/android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' 'AndroidManifest.xml'
+          grep -l 'com/avalonphoenix486/gastrack/backupstorage/GasTrackBackupStoragePlugin' classes*.dex
+          grep -q 'GasTrackBackupStorage' classes*.dex
 
       - name: Report APK size
         run: python3 scripts/report-apk-size.py android/app/build/outputs/apk/debug/app-debug.apk
