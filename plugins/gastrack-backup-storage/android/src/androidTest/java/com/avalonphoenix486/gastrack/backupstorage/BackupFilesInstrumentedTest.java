@@ -18,7 +18,10 @@ import android.provider.MediaStore;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import androidx.test.rule.GrantPermissionRule;
+
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -37,15 +40,18 @@ public class BackupFilesInstrumentedTest {
     static final String FOLDER = "GasTrack Backups";
     static final String KEEP = "GasTrack_Backup_ci_check.zip";
 
+    /** Android 9 e anterior: o app pede esta permissao em tempo de execucao; o teste ja a recebe. */
+    @Rule
+    public GrantPermissionRule permission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+        ? GrantPermissionRule.grant(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        : GrantPermissionRule.grant();
+
     private Context context;
     private BackupFiles files;
 
     @Before
     public void setUp() {
         context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
-        }
         files = new BackupFiles(context);
     }
 

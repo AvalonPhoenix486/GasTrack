@@ -141,7 +141,7 @@ public final class BackupFiles {
     private Saved saveLegacy(String folder, String name, byte[] bytes) throws IOException {
         File file = legacyFile(folder, name);
         File dir = file.getParentFile();
-        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("nao foi possivel criar a pasta");
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("nao foi possivel criar a pasta " + dir + " (armazenamento: " + Environment.getExternalStorageState() + ")");
         if (file.exists()) throw new IOException("ja existe um arquivo com esse nome");
         try {
             try (FileOutputStream out = new FileOutputStream(file)) {
