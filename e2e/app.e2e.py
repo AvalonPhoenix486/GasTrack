@@ -609,6 +609,50 @@ def main():
         ok('viewport 320x568: sem overflow horizontal')
         ctx.close()
 
+        # 22. Voltar do Android (plugin App simulado) e do navegador: hierarquia home < aba < sub-tela < painel
+        ctx, page, errs = new_page(browser, url)
+        ctx.add_init_script("""window.__exited = 0; window.__back = null;
+          window.Capacitor = { isNativePlatform: () => true, Plugins: { App: {
+            addListener: (e, cb) => { if (e === 'backButton') window.__back = cb; return Promise.resolve({ remove() {} }); },
+            exitApp: () => { window.__exited += 1; } } } };""")
+        page.reload()
+        def android_back(): page.evaluate('window.__back()')
+        def at_home(): expect(page.get_by_role('button', name='Início', exact=True)).to_have_attribute('aria-current', 'page')
+        assert page.evaluate('typeof window.__back') == 'function', 'listener backButton nao registrado'
+        at_home()
+        settings(page); expect(page.locator('.menu-row')).to_have_count(7)          # 1: Configuracoes -> Voltar -> home
+        android_back(); at_home()
+        settings(page, 'Idioma'); expect(page.locator('#page-title')).to_have_text('Idioma')   # 2 e 3
+        android_back(); expect(page.locator('.menu-row')).to_have_count(7)
+        android_back(); at_home()
+        assert page.evaluate('window.__exited') == 0, 'saiu antes da raiz'
+        tab(page, 'Histórico'); android_back(); at_home()                           # 4: outras abas
+        tab(page, 'Estatísticas'); android_back(); at_home()
+        tab(page, 'Previsão'); android_back(); at_home()
+        page.get_by_role('button', name='Iniciar ciclo').click(); expect(dialog(page)).to_be_visible()   # 5: painel
+        android_back(); expect(dialog(page)).to_have_count(0); at_home()
+        assert page.evaluate('window.__exited') == 0
+        settings(page, 'Dados'); page.get_by_role('button', name='Apagar todos os dados').click()
+        expect(dialog(page)).to_be_visible()
+        android_back(); expect(dialog(page)).to_have_count(0); expect(page.locator('#page-title')).to_have_text('Dados')
+        page.get_by_role('button', name='Voltar').click(); expect(page.locator('.menu-row')).to_have_count(7)   # Voltar da tela = mesmo mecanismo
+        android_back(); at_home()
+        assert page.evaluate('window.__exited') == 0
+        android_back()                                                               # 6: na raiz, sai
+        assert page.evaluate('window.__exited') == 1, 'nao saiu na raiz'
+        assert not errs, errs
+        ok('Voltar do Android: Configuracoes > Idioma > home, abas, painel (inclusive dentro de sub-tela); so sai na raiz')
+        ctx.close()
+
+        ctx, page, errs = new_page(browser, url)   # navegador: historico por nivel
+        settings(page, 'Idioma'); page.go_back(); expect(page.locator('.menu-row')).to_have_count(7)
+        page.go_back(); at_home_web = page.get_by_role('button', name='Início', exact=True)
+        expect(at_home_web).to_have_attribute('aria-current', 'page')
+        tab(page, 'Histórico'); page.go_back(); expect(at_home_web).to_have_attribute('aria-current', 'page')
+        assert not errs, errs
+        ok('Voltar do navegador (historico): sub-tela, aba e home na ordem certa')
+        ctx.close()
+
         browser.close()
     server.shutdown()
     print(f'E2E OK: {len(checks)} verificacoes')

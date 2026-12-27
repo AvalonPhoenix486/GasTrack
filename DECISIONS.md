@@ -155,6 +155,13 @@ Registro (R7, informado pelo usuario). O remoto efetivo e `github`; `origin` e a
 
 Status: registrada; nao ha decisao tecnica pendente.
 
+## D023 - Voltar do Android segue a hierarquia de navegacao
+
+- Causa: o projeto nao tinha o plugin `@capacitor/app`; sem ele o Voltar do Android fecha a Activity. Alem disso, so sub-tela e painel entravam no historico (abas nao).
+- Decisao: hierarquia unica e pura em `src/app/navigation.ts`: painel < sub-tela de Configuracoes < aba (diferente de Inicio) < Inicio. `backTarget` serve ao Voltar da tela, ao Voltar do navegador (historico) e ao Voltar do Android (`@capacitor/app` 8.1.0, via `Capacitor.Plugins.App`, sem bundler). Na raiz, `exitApp()`.
+- Outras abas voltam para Inicio (nao por caminho percorrido entre abas).
+- Nao testado em aparelho real: so E2E com o plugin simulado.
+
 ## Decisoes de produto pendentes
 
 > Historico preservado. PD-001 e PD-002 abaixo foram RESOLVIDAS na etapa R4 (D019 e D020); o texto original e mantido como registro do que estava pendente.

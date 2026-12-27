@@ -5,6 +5,7 @@ import { APP_VERSION } from './appInfo.ts';
 import { exportBackup, parseBackup } from './backup.ts';
 import { GasTrackController } from './controller.ts';
 import { messagesFor, resolveLocale } from './i18n/index.ts';
+import { backTarget, navDepth } from './navigation.ts';
 import { LocalStorageCycleRepository } from './localStorageRepository.ts';
 import { localCivilDate } from './localDate.ts';
 import { describeError } from './messages.ts';
@@ -36,7 +37,7 @@ let ui: UiState = {
 };
 let busy = false;
 let pendingImport: readonly Cycle[] = [];
-let depth = 0; // entradas de historico empurradas (tela secundaria e painel) para o botao Voltar
+let depth = 0; // entradas de historico empurradas (web) para o botao Voltar
 let ignorePop = 0;
 
 const messages = () => messagesFor(ui.locale);
@@ -46,13 +47,13 @@ function isNativeApp(): boolean {
   return cap?.isNativePlatform?.() === true;
 }
 
-/** Botao Voltar do aparelho: cada sub-tela e cada painel ocupa uma entrada do historico. */
-function requiredDepth(): number {
-  return (ui.tab === 'settings' && ui.settingsPage !== null ? 1 : 0) + (ui.sheet !== null ? 1 : 0);
-}
+/** App nativo com o plugin @capacitor/app: ele entrega o Voltar do Android (botao e gesto) a `onDeviceBack`. */
+let nativeBack = false;
 
+/** Botao Voltar do navegador (web): cada nivel acima da home ocupa uma entrada do historico. */
 function syncHistory(): void {
-  const need = requiredDepth();
+  if (nativeBack) return; // no Android o Voltar nao usa o historico do WebView
+  const need = navDepth(ui);
   while (depth < need) {
     depth += 1;
     window.history.pushState({ gastrack: depth }, '');
@@ -63,6 +64,18 @@ function syncHistory(): void {
     ignorePop += 1;
     window.history.go(-diff);
   }
+}
+
+/** Sobe um nivel. false = ja esta na raiz (nada foi feito). Ocupado: consome o toque sem agir. */
+function goBack(): boolean {
+  if (busy) return true;
+  const target = backTarget(ui);
+  if (target === null) return false;
+  const tabChanged = target.tab !== ui.tab;
+  ui = { ...ui, ...target };
+  refresh();
+  if (tabChanged) focusView();
+  return true;
 }
 
 function extras(today: string): Extras {
@@ -142,12 +155,27 @@ function setTheme(theme: UiState['theme'], announce: boolean): void {
   else if (announce) showToast(m.theme.changed(m.theme[theme]));
 }
 
+type BackPlugin = { addListener(e: 'backButton', cb: () => void): unknown; exitApp(): unknown };
+
+/** Android: o plugin App (sem listener, o Voltar fecha o app). Na raiz, sai; senao sobe um nivel. */
+function registerNativeBack(): void {
+  const cap = (window as unknown as { Capacitor?: { Plugins?: { App?: BackPlugin } } }).Capacitor;
+  const app = isNativeApp() ? cap?.Plugins?.App : undefined;
+  if (app === undefined) return;
+  app.addListener('backButton', () => { if (!goBack()) void app.exitApp(); });
+  nativeBack = true;
+}
+
 async function start(): Promise<void> {
   bind({
     onTab: (tab) => { if (busy) return; ui = { ...ui, tab, settingsPage: null, sheet: null }; refresh(); focusView(); },
-    onSettingsPage: (page) => { if (busy) return; ui = { ...ui, settingsPage: page, importError: null }; refresh(); focusView(); },
+    onSettingsPage: (page) => {
+      if (page === null) { goBack(); return; } // o Voltar da tela e o do Android: um so mecanismo
+      if (busy) return;
+      ui = { ...ui, settingsPage: page, importError: null }; refresh(); focusView();
+    },
     onOpenSheet: openSheet,
-    onCloseSheet: () => { if (busy) return; ui = { ...ui, sheet: null }; refresh(); },
+    onCloseSheet: () => { goBack(); },
     onStart: (date) => void act(() => controller.startCycle(date), messages().sheets.started),
     onFinish: (date) => void act(() => controller.finishCycle(date), messages().sheets.finished),
     onChange: (date) => void act(() => controller.registerChange(date), messages().sheets.changed),
@@ -207,11 +235,9 @@ async function start(): Promise<void> {
     if (ignorePop > 0) { ignorePop -= 1; return; }
     if (depth === 0) return;
     depth -= 1;
-    if (busy) return;
-    if (ui.sheet !== null) ui = { ...ui, sheet: null };
-    else if (ui.settingsPage !== null) ui = { ...ui, settingsPage: null };
-    refresh();
+    goBack();
   });
+  registerNativeBack();
   // Ao voltar ao app (ex.: WebView retomado no dia seguinte), recalcula "hoje" e os dias.
   onBecameVisible(() => { if (!busy) refresh(); });
   // Mudou o pedido do sistema por menos movimento: reaplica (so importa no modo automatico).

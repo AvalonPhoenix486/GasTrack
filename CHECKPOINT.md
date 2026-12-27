@@ -331,3 +331,9 @@ Ao retomar:
 4. requisitos;
 5. decisoes;
 6. memoria da conversa.
+
+## Voltar do Android (branch fix/android-back-navigation)
+
+- Implementado: `src/app/navigation.ts` (hierarquia), ligacao em `main.ts`, dependencia `@capacitor/app` 8.1.0.
+- Testado: 6 testes unitarios novos; E2E (plugin simulado + historico do navegador). Nao testado em aparelho/emulador.
+- Proximo passo: validar o APK em aparelho (botao e gesto).
