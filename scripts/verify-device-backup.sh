@@ -6,17 +6,15 @@ DIR="/sdcard/Documents/GasTrack Backups"
 NAME="GasTrack_Backup_ci_check.zip"
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 echo "API $SDK"
-adb shell ls -l "$DIR/"
-adb shell ls "$DIR/" | tr -d '\r' | grep -qx "$NAME"
+adb shell "ls -l '$DIR/'"
+adb shell "ls '$DIR/'" | tr -d '\r' | grep -qx "$NAME"
 adb pull "$DIR/$NAME" /tmp/ci_check.zip
 SIZE=$(wc -c < /tmp/ci_check.zip)
 echo "tamanho puxado: $SIZE"
 [ "$SIZE" -eq 300000 ]
 [ "$(head -c 4 /tmp/ci_check.zip | od -An -tx1 | tr -d ' \n')" = "504b0304" ]
 if [ "$SDK" -ge 29 ]; then
-  adb shell content query --uri content://media/external_primary/file \
-    --projection _display_name:relative_path:_size:is_pending:mime_type \
-    --where "_display_name='$NAME'" | tee /tmp/ci_mediastore.txt
+  adb shell "content query --uri content://media/external_primary/file --projection _display_name:relative_path:_size:is_pending:mime_type --where \"_display_name='$NAME'\"" | tee /tmp/ci_mediastore.txt
   grep -q "relative_path=Documents/GasTrack Backups/" /tmp/ci_mediastore.txt
   grep -q "is_pending=0" /tmp/ci_mediastore.txt
   # o mesmo pedido que o botao "Abrir pasta" faz: precisa existir um app que o trate
