@@ -76,6 +76,10 @@ The storage permission change is validated by the release APK audit. The legacy 
 
 Do not create or submit a final metadata entry until the project license and asset redistribution rights are resolved. At minimum, the eventual metadata needs the correct SPDX license identifier, public source repository, full commit hash, version name/code, and a tested build recipe.
 
+## Next implementation plan
+
+The migration steps and technical findings for the native project, offline web assets, dependency pinning, and F-Droid buildserver validation are tracked in [F-DROID-BUILD-PLAN.md](F-DROID-BUILD-PLAN.md). The Android Gradle project is currently generated during CI and is not committed as source; this is a primary reproducibility blocker.
+
 ## Evidence
 
 - Android workflow: https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52592736320
