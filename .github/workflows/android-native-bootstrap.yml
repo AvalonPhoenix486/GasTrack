@@ -138,6 +138,10 @@ jobs:
             echo "No native source changes to commit."
           else
             git commit -m "build(android): add reviewed native Gradle project"
+            # The artifact was uploaded before this step. Discard generated
+            # build-time modifications and temporary archives before rebasing.
+            git reset --hard HEAD
+            git clean -fd
             git fetch origin "$GITHUB_REF_NAME"
             git rebase "origin/$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
