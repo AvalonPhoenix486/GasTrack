@@ -106,13 +106,24 @@ jobs:
           # commit; restore them so the later rebase has a clean worktree.
           git restore --worktree --source=HEAD -- www/
 
-          # Generated Android .gitignore rules already exclude build outputs,
-          # Gradle caches, and machine-specific local.properties. Do not pass
-          # ignored build directories as explicit pathspecs to git add.
-          git add -A -- android/
+          # Stage only source/configuration files. Passing the whole android/
+          # directory makes Git report ignored build folders as fatal pathspecs.
+          find android -type f \
+            ! -path 'android/build/*' \
+            ! -path '*/build/*' \
+            ! -path '*/.gradle/*' \
+            ! -path '*/.idea/*' \
+            ! -path 'android/app/src/main/assets/public/*' \
+            ! -path 'android/app/src/main/assets/capacitor.config.json' \
+            ! -path 'android/app/src/main/assets/capacitor.plugins.json' \
+            ! -path 'android/app/src/main/res/xml/config.xml' \
+            ! -path 'android/capacitor-cordova-android-plugins/*' \
+            ! -name 'local.properties' \
+            -print0 > /tmp/android-source-paths
+          git add -A --pathspec-from-file=/tmp/android-source-paths --pathspec-file-nul
 
-          # Capacitor's generated compatibility module and runtime registry
-          # contain ignored files that are required by a clean source checkout.
+          # Capacitor generates these ignored files, but a clean checkout needs
+          # them to restore plugin registration and the Cordova compatibility module.
           git add -f -- \
             android/capacitor-cordova-android-plugins/build.gradle \
             android/capacitor-cordova-android-plugins/cordova.variables.gradle \
