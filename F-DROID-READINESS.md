@@ -30,19 +30,11 @@ The repository has no declared project license. F-Droid requires a clearly ident
 
 The local plugin is project code and must be covered by the eventual licensing decision. Its package metadata currently omits a `license` field.
 
-### 2. Artwork and font provenance: owner confirmation required
+### 2. Artwork and font provenance: artwork documented, font identified
 
-The repository contains original-looking project artwork and generated derivatives, including:
+The project maintainer confirmed that the original GasTrack visual identity and artwork were created by the project team and are not third-party asset-pack material. The project has documented the original artwork under **CC BY-SA 4.0** in `ASSET-LICENSES.md`, including attribution and scope. This license permits redistribution and adaptation, including commercially, subject to attribution and share-alike.
 
-- `assets/brand/crystal-original.png`
-- `assets/brand/cylinder.svg`
-- `assets/brand/native-src/*.svg`
-- `assets/native/*.png`
-- `www/brand/*.png`
-
-The native asset generator references Gelasio font files under a system font directory, but the repository does not contain a provenance/attribution record for that font or a pinned font source/license. The visual assets also have no adjacent license or attribution manifest.
-
-Before submission, document who created or supplied each source asset, whether the project owns the rights or has a redistribution license, and the exact license/attribution required. Do not assume that committing an image establishes redistribution rights.
+The Gelasio typeface is a separate third-party component, not original GasTrack artwork. Upstream identifies it as designed by Eben Sorkin and licensed under SIL Open Font License 1.1 (`OFL-1.1`). The project now records its source and license in `ASSET-LICENSES.md`. The exact font file/version used by the asset-generation workflow still needs to be pinned and its license notice preserved if the font software itself is redistributed. <https://github.com/SorkinType/Gelasio>
 
 ### 3. Third-party package license review
 
