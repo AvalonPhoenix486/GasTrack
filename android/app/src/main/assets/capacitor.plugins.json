@@ -1,0 +1,10 @@
+[
+	{
+		"pkg": "@capacitor/app",
+		"classpath": "com.capacitorjs.plugins.app.AppPlugin"
+	},
+	{
+		"pkg": "gastrack-backup-storage",
+		"classpath": "com.avalonphoenix486.gastrack.backupstorage.GasTrackBackupStoragePlugin"
+	}
+]
