@@ -18,8 +18,8 @@ This document is an audit record, not a license grant or permission to publish a
 - APK permissions include `INTERNET` and `WRITE_EXTERNAL_STORAGE` (limited to API 28); `READ_EXTERNAL_STORAGE` is absent from the final APK permission list.
 - The app ID is `com.avalonphoenix486.gastrack`, version name `1.0`, version code `1`.
 - The npm dependency audit reported zero known vulnerabilities in the run recorded for this revision.
-- The lockfile contains 171 npm package entries. License metadata is present for 170 entries; the local `gastrack-backup-storage` package has no license metadata. Two `@trapezedev` entries identify their license only as `SEE LICENSE`, which requires inspection of the actual package license texts.
-- No project-level `LICENSE` file is present.
+- The lockfile contains 171 npm package entries. License metadata is present for 170 entries; the local `gastrack-backup-storage` package is project code and declares `GPL-3.0-or-later`. Two `@trapezedev` entries identify their license only as `SEE LICENSE`; their exact 7.1.13 package manifests point to the `ionic-team/trapeze` repository, whose root LICENSE is MIT. The published packages' `SEE LICENSE` field should still be confirmed against the exact npm tarball contents before the notice inventory is closed.
+- A project-level `LICENSE` file was added on the audit branch with the maintainer-selected `GPL-3.0-or-later` license. The root and local-plugin package metadata declare the same SPDX identifier.
 - The Android project is generated during CI by Capacitor rather than committed as a complete Gradle project.
 
 ## Legal and licensing gates
