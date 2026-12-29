@@ -9,6 +9,10 @@ const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return
 const files = walk(res);
 const rel = (f) => f.slice(res.length + 1);
 
+// 0. o manifesto gerado deve remover a permissao READ implicita, mantendo WRITE legado no plugin.
+const manifest = readFileSync(join(base, 'AndroidManifest.xml'), 'utf8');
+if (!manifest.includes('android.permission.READ_EXTERNAL_STORAGE') || !manifest.includes('tools:node="remove"')) errors.push('manifesto nao declara a remocao de READ_EXTERNAL_STORAGE implicita');
+
 // 1. recursos que o @capacitor/assets e o script de splash devem ter gerado
 const need = (label, ok) => { if (!ok) errors.push(`faltando: ${label}`); };
 const inDirs = (dirRe, name) => files.filter((f) => dirRe.test(rel(f).split('/')[0]) && rel(f).split('/').pop() === name);
