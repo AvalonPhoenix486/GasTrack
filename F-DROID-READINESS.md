@@ -6,7 +6,7 @@ Branch: `audit/fdroid-assets-v4`
 
 ## Current decision
 
-**Not ready for submission to the main F-Droid repository.** The Android build and storage tests pass, and the release APK no longer requests broad external-storage read permission. Legal provenance and the F-Droid build recipe remain unresolved.
+**Not ready for submission to the main F-Droid repository.** The Android build and storage tests pass, and the release APK no longer requests broad external-storage read permission. The application source license and original artwork provenance are now documented. Dependency notices, full privacy review, and the F-Droid build recipe remain unresolved.
 
 This document is an audit record, not a license grant or permission to publish a release.
 
@@ -26,9 +26,9 @@ This document is an audit record, not a license grant or permission to publish a
 
 ### 1. Project source license: owner decision required
 
-The repository has no declared project license. F-Droid requires a clearly identified FOSS license for the application. No license has been selected or added because that decision belongs to the project owner.
+The repository has no declared project license. F-Droid requires a clearly identified FOSS license for the application. The project owner selected **GNU General Public License v3.0 or later**. The complete license text is in the root `LICENSE` file, and the SPDX identifier is `GPL-3.0-or-later`. The same license is declared in the root `package.json` and the local backup plugin's package metadata.
 
-The local plugin is project code and must be covered by the eventual licensing decision. Its package metadata currently omits a `license` field.
+The local `gastrack-backup-storage` plugin is project code and is covered by GPL-3.0-or-later; its package metadata now declares the same SPDX identifier.
 
 ### 2. Artwork and font provenance: artwork documented, font identified
 
