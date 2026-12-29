@@ -101,6 +101,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          # The PNG optimizer also recompresses tracked web images in www/.
+          # They are build-time inputs, not part of the Android native-source
+          # commit; restore them so the later rebase has a clean worktree.
+          git restore --worktree --source=HEAD -- www/
+
           # Generated Android .gitignore rules already exclude build outputs,
           # Gradle caches, and machine-specific local.properties. Do not pass
           # ignored build directories as explicit pathspecs to git add.
