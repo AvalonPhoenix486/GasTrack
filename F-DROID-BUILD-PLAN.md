@@ -1,7 +1,8 @@
 # F-Droid build migration plan
 
 Assessment date: 2026-12-29  
-Target branch: `audit/fdroid-assets-v4`
+Working branch: `migration/android-native-bootstrap`  
+Protected baseline: `audit/fdroid-assets-v4` at `3b10105c9b93b6346c35f92be15655db86a3af6e`
 
 ## Findings from the current source
 
@@ -17,8 +18,10 @@ The current GitHub Actions workflow is not yet a suitable F-Droid build recipe:
 
 - Created the isolated branch `migration/android-native-bootstrap` from audited commit `3b10105c9b93b6346c35f92be15655db86a3af6e`.
 - Added `.github/workflows/android-native-bootstrap.yml`. It generates the Android project using the locked Capacitor CLI, runs the existing native-resource preparation and verification, syncs the local backup plugin, builds debug and unsigned release APKs, checks the release manifest, and uploads a source archive for review.
-- Workflow run: https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52598038231. At the time of this note it is queued, so no generation or build result is claimed.
-- The generated `android/` tree has not yet been committed. The source archive must be inspected before committing any generated files.
+- Workflow run [52598038231](https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52598038231) completed successfully. The web build, native resource generation, Capacitor sync, local backup plugin registration, debug/release APK compilation, and release manifest permission check all passed.
+- The unsigned release APK was built successfully. The workflow's AAPT2 check confirmed that `READ_EXTERNAL_STORAGE` is absent.
+- The downloaded artifact was inspected: it contains the generated Android native source archive, a debug APK, and an unsigned release APK. The native archive includes the Gradle wrapper, app module, manifests, resources and Capacitor-generated Gradle settings. Its relative references to the existing repository's `node_modules/` and `plugins/` are intentional; it is an Android subtree archive, not a standalone repository snapshot.
+- The first run used the initial workflow revision, which had read-only contents permission and did not commit the generated tree. The workflow has since been revised on this migration branch to use write permission and commit `android/` on a push. A follow-up push-triggered run is required to exercise that commit step.
 
 ## Recommended migration strategy
 
@@ -68,7 +71,7 @@ The choice between a fully source-built web bundle and a reviewed generated bund
 
 Do not call the app F-Droid-ready until all are true:
 
-- [ ] Android Gradle project and wrapper are present as reviewed source.
+- [ ] Android Gradle project and wrapper are committed and reviewed as source.
 - [ ] A clean checkout can build the app without `npx cap add android`.
 - [ ] The local Capacitor plugin is included and its tests pass.
 - [ ] Launcher icons, splash screen, manifest and theme match the currently validated APK.
