@@ -101,27 +101,26 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Keep build outputs/caches out of source control. The generated
-          # Cordova compatibility module is ignored by Capacitor's template,
-          # so add only its source/configuration files explicitly.
-          git add -A android/ -- ':!android/**/build/**' ':!android/build/**'
+          # Generated Android .gitignore rules already exclude build outputs,
+          # Gradle caches, and machine-specific local.properties. Do not pass
+          # ignored build directories as explicit pathspecs to git add.
+          git add -A -- android/
+
+          # Capacitor's generated compatibility module and runtime registry
+          # contain ignored files that are required by a clean source checkout.
           git add -f -- \
             android/capacitor-cordova-android-plugins/build.gradle \
             android/capacitor-cordova-android-plugins/cordova.variables.gradle \
             android/capacitor-cordova-android-plugins/src/main/AndroidManifest.xml \
             android/capacitor-cordova-android-plugins/src/main/java/.gitkeep \
-            android/capacitor-cordova-android-plugins/src/main/res/.gitkeep
-          # These generated files are required for the native plugin registry
-          # and Capacitor runtime configuration.
-          git add -f -- \
+            android/capacitor-cordova-android-plugins/src/main/res/.gitkeep \
             android/app/src/main/assets/capacitor.plugins.json \
             android/app/src/main/assets/capacitor.config.json \
             android/app/src/main/res/xml/config.xml
+
           if git diff --cached --quiet; then
             echo "No native source changes to commit."
           else
-            # Commit first so the worktree is clean, then rebase in case
-            # the branch advanced while this build was running.
             git commit -m "build(android): add reviewed native Gradle project"
             git fetch origin "$GITHUB_REF_NAME"
             git rebase "origin/$GITHUB_REF_NAME"
