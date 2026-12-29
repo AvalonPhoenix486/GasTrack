@@ -56,10 +56,19 @@ jobs:
         run: |
           npx cap sync android
           grep -q 'GasTrackBackupStoragePlugin' android/app/src/main/assets/capacitor.plugins.json
+          node scripts/prepare-fdroid-native.mjs
 
-      - name: Build debug and unsigned release APKs
+      - name: Build debug and unsigned release APKs without Node or node_modules
         working-directory: android
-        run: ./gradlew assembleDebug assembleRelease --no-daemon
+        run: |
+          set -euo pipefail
+          if grep -R --include='*.gradle' -n 'node_modules' .; then
+            echo 'Gradle project still references node_modules'
+            exit 1
+          fi
+          rm -rf ../node_modules
+          ./gradlew assembleDebug assembleRelease --no-daemon
+          test -f app/src/main/assets/public/js/app/main.js
 
       - name: Validate release manifest permissions
         working-directory: android
@@ -101,10 +110,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # The PNG optimizer also recompresses tracked web images in www/.
-          # They are build-time inputs, not part of the Android native-source
-          # commit; restore them so the later rebase has a clean worktree.
-          git restore --worktree --source=HEAD -- www/
+          # Restore source HTML/CSS/images after the lossless PNG optimizer.
+          # Keep the freshly compiled JavaScript in www/js: it is committed as
+          # readable web source so the F-Droid Gradle build needs no Node/npm.
+          git restore --worktree --source=HEAD -- www/index.html www/style.css www/brand/
 
           # Stage only source/configuration files. Passing the whole android/
           # directory makes Git report ignored build folders as fatal pathspecs.
@@ -124,6 +133,8 @@ jobs:
 
           # Capacitor generates these ignored files, but a clean checkout needs
           # them to restore plugin registration and the Cordova compatibility module.
+          git add -f -- www/js
+
           git add -f -- \
             android/capacitor-cordova-android-plugins/build.gradle \
             android/capacitor-cordova-android-plugins/cordova.variables.gradle \
