@@ -24,7 +24,7 @@
     "gastrack-backup-storage": "file:plugins/gastrack-backup-storage"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.2",
+    "@capacitor/cli": "8.7.2",
     "typescript": "5.9.3",
     "@capacitor/assets": "4.0.0"
   },
