@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/zip-backup]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Install Pillow (image optimization and APK checks)
         # zopfli e opcional: sem ele o script recomprime com zlib nivel 9 (arquivos um pouco maiores)
@@ -108,7 +108,7 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build web app and add Android platform
         run: |
