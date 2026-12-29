@@ -1,0 +1,83 @@
+name: Prepare safe npm security fixes
+
+on:
+  push:
+    branches: [audit/fdroid-security-fixes]
+    paths-ignore:
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: audit/fdroid-security-fixes
+          persist-credentials: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Apply non-breaking dependency security fixes
+        run: npm audit fix --ignore-scripts --no-fund
+
+      - name: Revalidate dependency tree
+        run: npm ls
+
+      - name: Run security audit
+        run: npm audit --json > npm-audit-after.json || true
+
+      - name: Summarize security audit
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit-after.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('## npm audit after non-breaking fixes');
+          for (const level of ['critical', 'high', 'moderate', 'low', 'info']) {
+            console.log(`- ${level}: ${counts[level] ?? 0}`);
+          }
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(`- ${name}: ${item.severity}; direct=${item.isDirect}; range=${item.range}; fixAvailable=${JSON.stringify(item.fixAvailable)}`);
+          }
+          const summary = [
+            '## npm audit after non-breaking fixes',
+            '',
+            ...['critical', 'high', 'moderate', 'low', 'info'].map(level => `- **${level}:** ${counts[level] ?? 0}`),
+            '',
+            ...Object.entries(report.vulnerabilities ?? {}).map(([name, item]) =>
+              `- **${name}**: ${item.severity}; direct: ${item.isDirect}; affected: ${item.range}; fix: ${JSON.stringify(item.fixAvailable)}`
+            )
+          ].join('\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
+          NODE
+
+      - name: Commit updated lockfile
+        run: |
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "No non-breaking lockfile updates were needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "security: apply non-breaking npm dependency fixes"
+          git push origin HEAD:audit/fdroid-security-fixes
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-after-fixes
+          path: npm-audit-after.json
+          if-no-files-found: error
