@@ -101,11 +101,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Rebase on the latest branch tip in case another documentation commit
-          # landed while this build was running.
-          git fetch origin "$GITHUB_REF_NAME"
-          git rebase "origin/$GITHUB_REF_NAME"
-
           # Keep build outputs/caches out of source control. The generated
           # Cordova compatibility module is ignored by Capacitor's template,
           # so add only its source/configuration files explicitly.
@@ -125,6 +120,10 @@ jobs:
           if git diff --cached --quiet; then
             echo "No native source changes to commit."
           else
+            # Commit first so the worktree is clean, then rebase in case
+            # the branch advanced while this build was running.
             git commit -m "build(android): add reviewed native Gradle project"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
