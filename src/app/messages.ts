@@ -5,6 +5,7 @@ import {
 } from '../core/domain/cycles/index.ts';
 import { InvalidDateError, InvalidDateRangeError } from '../core/domain/dates/index.ts';
 import { BackupError } from './backup.ts';
+import { BackupArchiveError } from './backup/format.ts';
 import { messagesFor } from './i18n/index.ts';
 import type { Locale } from './i18n/index.ts';
 import { RepositoryError } from './repository.ts';
@@ -25,6 +26,7 @@ export function describeError(error: unknown, locale: Locale = 'pt-BR'): string 
       case 'invalid': return e.backupInvalid;
     }
   }
+  if (error instanceof BackupArchiveError) return e.backupZip[error.kind];
   if (error instanceof DuplicateCycleIdError || error instanceof CycleNotFoundError || error instanceof InvalidCycleError) {
     return e.invalidCycle;
   }

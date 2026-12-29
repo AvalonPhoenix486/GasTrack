@@ -1,0 +1,9 @@
+{
+  "name": "gastrack-backup-storage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plugin Capacitor local do GasTrack: grava o ZIP de backup em Documents/GasTrack Backups (MediaStore).",
+  "files": ["android/"],
+  "capacitor": { "android": { "src": "android" } },
+  "peerDependencies": { "@capacitor/core": ">=8.0.0" }
+}

@@ -2,6 +2,7 @@
 import type { Screen } from '../screen.ts';
 import type { ViewContext } from './context.ts';
 import { button, h } from './dom.ts';
+import { infoRow, placeText, sizeText, whenText } from './parts.ts';
 import type { Extras, Sheet } from './types.ts';
 
 export interface SheetContent {
@@ -83,6 +84,41 @@ export function sheetContent(ctx: ViewContext, sheet: Exclude<Sheet, null>, scre
       const cancelButton = cancel();
       const body = h('div', { class: 'sheet-form' }, h('p', null, t.importText(extras.pendingImportCount, extras.storedCount)), ack, h('div', { class: 'actions' }, confirm, cancelButton));
       return { title: t.importTitle, body, focus: () => cancelButton.focus({ preventScroll: true }) };
+    }
+    case 'backupDone': {
+      const last = extras.lastBackup;
+      if (last === null) return null;
+      const b = m.backup;
+      const closeButton = button(b.close, 'primary', () => handlers.onCloseSheet());
+      const body = h('div', { class: 'sheet-form' },
+        h('p', null, b.savedText),
+        h('div', { class: 'info-list' },
+          infoRow('file', b.savedName, last.name),
+          infoRow('database', b.lastWhere, placeText(last.location, last.name, b.documents)),
+          infoRow('calendar', b.lastWhen, whenText(last.createdAt)),
+          infoRow('check', b.savedVerified, sizeText(last.size))),
+        h('div', { class: 'actions' }, closeButton,
+          extras.canOpenBackup ? button(b.openFolder, 'secondary', () => handlers.onOpenBackupFolder()) : null,
+          extras.canOpenBackup && last.uri !== '' ? button(b.openFile, 'secondary', () => handlers.onOpenBackupFile()) : null));
+      return { title: b.savedTitle, body, focus: () => closeButton.focus({ preventScroll: true }) };
+    }
+    case 'restore': {
+      const info = extras.pendingRestore;
+      if (info === null) return null;
+      const b = m.backup;
+      const confirm = button(b.restoreConfirm, 'danger', () => handlers.onConfirmRestore());
+      const ack = acknowledge('restore-ack', b.restoreAck, confirm);
+      const cancelButton = cancel();
+      const body = h('div', { class: 'sheet-form' },
+        h('p', null, b.restoreIntro),
+        h('div', { class: 'info-list' },
+          infoRow('calendar', b.restoreCreated, whenText(info.createdAt)),
+          infoRow('info', b.restoreApp, info.appVersion),
+          infoRow('file', b.restoreFormat, String(info.formatVersion)),
+          infoRow('database', b.restoreCycles, String(info.summary.total)),
+          infoRow('check', b.restoreSettings, b.restoreSettingsValue)),
+        h('p', null, b.restoreCurrent(extras.storedCount)), ack, h('div', { class: 'actions' }, confirm, cancelButton));
+      return { title: b.restoreTitle, body, focus: () => cancelButton.focus({ preventScroll: true }) };
     }
   }
 }

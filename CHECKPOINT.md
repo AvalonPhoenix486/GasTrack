@@ -1,5 +1,18 @@
 # CHECKPOINT
 
+## CHECKPOINT R12 - Backup ZIP (PDF + JSON) com restauracao (2026-12-27)
+
+Branch `feat/zip-backup`, a partir de `integration/icon-splash-with-navigation` (navegacao, icone e splash preservados; arquivos de navegacao sem alteracao). Decisao: D024. Sem release; sem merge em `main`.
+
+### Implementado e testado
+- Criar backup: ZIP com PDF e JSON em `Documents/GasTrack Backups` (Android, plugin local) ou download (navegador); nome unico no mesmo dia; ultimo backup (nome, local, data, ciclos) na tela Dados.
+- Importar: seletor de arquivos, validacao completa, resumo (data, versao do app e do formato, ciclos), confirmacao explicita, restauracao transacional de ciclos, preferencias e tema.
+- Testes: `src/app/backup/backup.test.ts` (15: SHA-256/CRC, ZIP, PDF, formato, nomes, ida e volta, recusas, falhas na restauracao com rollback, armazenamento). E2E (2 novos): download real, ZIP/PDF/JSON conferidos com `zipfile`, `qpdf` e `pdftotext`, ida e volta, cancelamento, 8 recusas, plugin nativo simulado (pasta, 3 backups no mesmo dia, falha de gravacao).
+
+### Nao testado
+- Gravacao real em Documents/GasTrack Backups, seletor de arquivos e leitura em aparelho Android: nao testados (sem aparelho aqui). O codigo Java/Gradle do plugin so e compilado no CI.
+- ZIPs criados por outros programas alem de Python `zipfile`: leitura deflate coberta por teste unitario, nao por arquivos reais de terceiros.
+
 ## CHECKPOINT R11 - Redesign visual completo e Configuracoes (2026-11-26)
 
 Base: `6bdd94e`. Trabalho local, **sem push** (aguarda autorizacao do responsavel).
@@ -331,3 +344,9 @@ Ao retomar:
 4. requisitos;
 5. decisoes;
 6. memoria da conversa.
+
+## Voltar do Android (branch fix/android-back-navigation)
+
+- Implementado: `src/app/navigation.ts` (hierarquia), ligacao em `main.ts`, dependencia `@capacitor/app` 8.1.0.
+- Testado: 6 testes unitarios novos; E2E (plugin simulado + historico do navegador). Nao testado em aparelho/emulador.
+- Proximo passo: validar o APK em aparelho (botao e gesto).

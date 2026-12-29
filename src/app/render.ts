@@ -135,6 +135,16 @@ export function downloadText(filename: string, text: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Baixa um arquivo binario (navegador): usado pelo backup ZIP fora do Android. */
+export function downloadBytes(filename: string, bytes: Uint8Array, type: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const a = h('a', { href: url, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Abertura: cristal ornamental com a marca. Sem animacao, some de imediato. Resolve quando termina. */
 export function runSplash(m: Messages, animate: boolean): Promise<void> {
   const splash = document.getElementById('splash');

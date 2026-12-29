@@ -10,7 +10,7 @@ import { crystalOrnate, diamondRule } from './brand.ts';
 import type { ViewContext } from './context.ts';
 import { button, h, icon } from './dom.ts';
 import type { IconName } from './dom.ts';
-import { choiceGroup, infoRow, pageHeader, switchRow } from './parts.ts';
+import { choiceGroup, infoRow, pageHeader, placeText, sizeText, switchRow, whenText } from './parts.ts';
 import type { Extras, SettingsPage, UiState } from './types.ts';
 
 const THEME_ICONS: Record<ThemePreference, IconName> = { system: 'auto', light: 'sun', dark: 'moon' };
@@ -115,6 +115,7 @@ function dataPage(ctx: ViewContext, ui: UiState, extras: Extras): HTMLElement[] 
   const importError = h('p', { id: 'import-error', class: 'banner banner-error', role: 'alert', hidden: ui.importError === null }, ui.importError ?? '');
 
   return [
+    backupSection(ctx, ui, extras),
     section(s.dataExport, s.dataExportHint, exportBox, exportActions,
       extras.canDownload ? null : h('p', { class: 'hint' }, s.dataDownloadUnavailable)),
     section(s.dataImport, s.dataImportHint, importBox, importError, file,
@@ -123,6 +124,40 @@ function dataPage(ctx: ViewContext, ui: UiState, extras: Extras): HTMLElement[] 
       h('p', { class: 'muted' }, s.dataCount(extras.storedCount)),
       h('div', { class: 'actions' }, button(s.dataClearButton, 'danger-outline', () => handlers.onOpenSheet({ kind: 'clear' })))),
   ];
+}
+
+function backupSection(ctx: ViewContext, ui: UiState, extras: Extras): HTMLElement {
+  const { m, handlers } = ctx;
+  const b = m.backup;
+  const file = h('input', { id: 'backup-file', type: 'file', accept: '.zip,application/zip,application/x-zip-compressed', class: 'visually-hidden', tabindex: -1 });
+  file.addEventListener('change', () => {
+    const picked = file.files?.[0];
+    file.value = '';
+    if (picked === undefined) return;
+    picked.arrayBuffer().then((buf) => handlers.onBackupFile(new Uint8Array(buf)), () => handlers.onBackupFileFailed());
+  });
+  const last = extras.lastBackup;
+  const lastBox = last === null
+    ? h('p', { id: 'backup-last', class: 'muted' }, b.lastNone)
+    : h('div', { id: 'backup-last', class: 'info-list' },
+      infoRow('file', b.lastName, last.name),
+      infoRow('database', b.lastWhere, placeText(last.location, last.name, b.documents)),
+      infoRow('calendar', b.lastWhen, whenText(last.createdAt)),
+      infoRow('check', b.lastCycles, String(last.cycles)),
+      infoRow('info', b.size, sizeText(last.size)),
+      extras.canOpenBackup ? h('div', { class: 'actions' },
+        button(b.openFolder, 'secondary', () => handlers.onOpenBackupFolder()),
+        last.uri === '' ? null : button(b.openFile, 'secondary', () => handlers.onOpenBackupFile())) : null);
+  return section(b.title, b.hint,
+    h('p', { id: 'backup-error', class: 'banner banner-error', role: 'alert', hidden: ui.backupError === null }, ui.backupError ?? ''),
+    h('div', { class: 'actions' },
+      button(b.create, 'primary', () => handlers.onCreateBackup()),
+      button(b.importZip, 'secondary', () => file.click())),
+    file,
+    h('p', { class: 'muted' }, b.importHint),
+    h('h4', { class: 'sub-title' }, b.lastTitle),
+    lastBox,
+    extras.canDownload ? h('p', { class: 'hint' }, b.browserNote) : null);
 }
 
 function privacyPage(ctx: ViewContext): HTMLElement[] {

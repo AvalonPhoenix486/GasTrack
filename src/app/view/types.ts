@@ -3,6 +3,8 @@ import type { HistorySort } from '../screen.ts';
 import type { ThemePreference } from '../preferences.ts';
 import type { LanguagePreference, Locale } from '../i18n/index.ts';
 import type { MotionPreference, Settings } from '../settings.ts';
+import type { LastBackup } from '../backup/lastBackup.ts';
+import type { BackupSummary } from '../backup/service.ts';
 
 export type Tab = 'home' | 'history' | 'stats' | 'forecast' | 'settings';
 export type SettingsPage = 'appearance' | 'language' | 'cycle' | 'reminders' | 'data' | 'privacy' | 'about';
@@ -15,6 +17,8 @@ export type Sheet =
   | { readonly kind: 'delete'; readonly id: string }
   | { readonly kind: 'clear' }
   | { readonly kind: 'import' }
+  | { readonly kind: 'restore' }
+  | { readonly kind: 'backupDone' }
   | null;
 
 export interface UiState {
@@ -31,6 +35,8 @@ export interface UiState {
   /** Texto colado/lido para importar (mantido entre redesenhos). */
   readonly importDraft: string;
   readonly importError: string | null;
+  /** Erro da area de backup ZIP (criar/importar). */
+  readonly backupError: string | null;
 }
 
 /** Dados que a tela precisa alem do modelo da tela (calculados em main.ts). */
@@ -40,6 +46,18 @@ export interface Extras {
   readonly pendingImportCount: number;
   readonly storedCount: number;
   readonly version: string;
+  readonly lastBackup: LastBackup | null;
+  /** App Android: da para abrir a pasta/arquivo no app de arquivos. */
+  readonly canOpenBackup: boolean;
+  /** Backup ZIP ja verificado, aguardando a confirmacao do usuario. */
+  readonly pendingRestore: PendingRestoreInfo | null;
+}
+
+export interface PendingRestoreInfo {
+  readonly createdAt: string;
+  readonly appVersion: string;
+  readonly formatVersion: number;
+  readonly summary: BackupSummary;
 }
 
 export interface Handlers {
@@ -70,4 +88,10 @@ export interface Handlers {
   onImportCheck(): void;
   onConfirmImport(): void;
   onConfirmClear(): void;
+  onCreateBackup(): void;
+  onOpenBackupFolder(): void;
+  onOpenBackupFile(): void;
+  onBackupFile(bytes: Uint8Array): void;
+  onBackupFileFailed(): void;
+  onConfirmRestore(): void;
 }

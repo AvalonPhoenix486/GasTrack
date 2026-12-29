@@ -115,3 +115,18 @@ export function pageHeader(title: string, onBack: (() => void) | null, backLabel
 export function emptyState(art: HTMLElement | null, title: string, text: string, action: HTMLElement | null): HTMLElement {
   return h('section', { class: 'card empty' }, art, h('p', { class: 'empty-title' }, title), h('p', { class: 'muted' }, text), action === null ? null : h('div', { class: 'actions' }, action));
 }
+
+/** "2026-12-27T07:46:05-03:00" -> "2026-12-27 07:46" (o horario como foi gravado, sem converter fuso). */
+export function whenText(iso: string): string {
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+}
+
+/** Pasta do arquivo, como o usuario a ve ("Documents/GasTrack Backups/x.zip" -> "Documentos/GasTrack Backups"). */
+export function placeText(location: string, name: string, documentsLabel: string): string {
+  const folder = location.endsWith(`/${name}`) ? location.slice(0, -name.length - 1) : location;
+  return folder.startsWith('Documents/') ? `${documentsLabel}/${folder.slice('Documents/'.length)}` : folder;
+}
+
+export function sizeText(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}

@@ -609,6 +609,180 @@ def main():
         ok('viewport 320x568: sem overflow horizontal')
         ctx.close()
 
+        # 22. Voltar do Android (plugin App simulado) e do navegador: hierarquia home < aba < sub-tela < painel
+        ctx, page, errs = new_page(browser, url)
+        ctx.add_init_script("""window.__exited = 0; window.__back = null;
+          window.Capacitor = { isNativePlatform: () => true, Plugins: { App: {
+            addListener: (e, cb) => { if (e === 'backButton') window.__back = cb; return Promise.resolve({ remove() {} }); },
+            exitApp: () => { window.__exited += 1; } } } };""")
+        page.reload()
+        def android_back(): page.evaluate('window.__back()')
+        def at_home(): expect(page.get_by_role('button', name='Início', exact=True)).to_have_attribute('aria-current', 'page')
+        assert page.evaluate('typeof window.__back') == 'function', 'listener backButton nao registrado'
+        at_home()
+        settings(page); expect(page.locator('.menu-row')).to_have_count(7)          # 1: Configuracoes -> Voltar -> home
+        android_back(); at_home()
+        settings(page, 'Idioma'); expect(page.locator('#page-title')).to_have_text('Idioma')   # 2 e 3
+        android_back(); expect(page.locator('.menu-row')).to_have_count(7)
+        android_back(); at_home()
+        assert page.evaluate('window.__exited') == 0, 'saiu antes da raiz'
+        tab(page, 'Histórico'); android_back(); at_home()                           # 4: outras abas
+        tab(page, 'Estatísticas'); android_back(); at_home()
+        tab(page, 'Previsão'); android_back(); at_home()
+        page.get_by_role('button', name='Iniciar ciclo').click(); expect(dialog(page)).to_be_visible()   # 5: painel
+        android_back(); expect(dialog(page)).to_have_count(0); at_home()
+        assert page.evaluate('window.__exited') == 0
+        settings(page, 'Dados'); page.get_by_role('button', name='Apagar todos os dados').click()
+        expect(dialog(page)).to_be_visible()
+        android_back(); expect(dialog(page)).to_have_count(0); expect(page.locator('#page-title')).to_have_text('Dados')
+        page.get_by_role('button', name='Voltar').click(); expect(page.locator('.menu-row')).to_have_count(7)   # Voltar da tela = mesmo mecanismo
+        android_back(); at_home()
+        assert page.evaluate('window.__exited') == 0
+        android_back()                                                               # 6: na raiz, sai
+        assert page.evaluate('window.__exited') == 1, 'nao saiu na raiz'
+        assert not errs, errs
+        ok('Voltar do Android: Configuracoes > Idioma > home, abas, painel (inclusive dentro de sub-tela); so sai na raiz')
+        ctx.close()
+
+        ctx, page, errs = new_page(browser, url)   # navegador: historico por nivel
+        settings(page, 'Idioma'); page.go_back(); expect(page.locator('.menu-row')).to_have_count(7)
+        page.go_back(); at_home_web = page.get_by_role('button', name='Início', exact=True)
+        expect(at_home_web).to_have_attribute('aria-current', 'page')
+        tab(page, 'Histórico'); page.go_back(); expect(at_home_web).to_have_attribute('aria-current', 'page')
+        assert not errs, errs
+        ok('Voltar do navegador (historico): sub-tela, aba e home na ordem certa')
+        ctx.close()
+
+        # 20. Backup ZIP: criar (download no navegador), conferir ZIP/PDF/JSON, ida e volta, recusas e cancelamento
+        import base64, io, json as _j, subprocess, zipfile
+        def stored(page):
+            return page.evaluate('({c: localStorage.getItem("gastrack.cycles"), s: localStorage.getItem("gastrack.settings"), t: localStorage.getItem("gastrack.theme")})')
+        orig_cycles = closed([28, 30, 29, 31, 30]) + [{'id': 'o1', 'startDate': '2026-10-05', 'endDate': None}]
+        ctx, page, errs = new_page(browser, url)
+        seed(page, orig_cycles)
+        page.evaluate('localStorage.setItem("gastrack.settings", JSON.stringify({version:1,language:"pt-BR",motion:"off",reminderEnabled:true,noticeDays:3})); localStorage.setItem("gastrack.theme","dark")')
+        page.reload()
+        before = stored(page)
+        settings(page, 'Dados')
+        expect(page.locator('#backup-last')).to_contain_text('Nenhum backup criado')
+        with page.expect_download() as dl:
+            page.get_by_role('button', name='Criar backup', exact=True).click()
+        assert dl.value.suggested_filename == 'GasTrack_Backup_2026-11-23.zip', dl.value.suggested_filename
+        zpath = Path('/tmp/gastrack-e2e-backup.zip'); dl.value.save_as(zpath)
+        expect(dialog(page)).to_contain_text('Backup salvo')
+        expect(dialog(page)).to_contain_text('GasTrack_Backup_2026-11-23.zip')
+        dialog(page).get_by_role('button', name='Fechar').click()
+        expect(page.locator('#backup-last')).to_contain_text('GasTrack_Backup_2026-11-23.zip')
+        assert stored(page) == {**before}, 'criar backup nao pode mudar os dados'
+        zf = zipfile.ZipFile(zpath)
+        assert zf.testzip() is None
+        assert sorted(zf.namelist()) == ['Backup_2026-11-23.json', 'Backup_2026-11-23.pdf'], zf.namelist()
+        doc = _j.loads(zf.read('Backup_2026-11-23.json'))
+        assert doc['backup_format_version'] == 1 and doc['app_version'] == '0.1.0' and doc['created_at'].startswith('2026-11-23T')
+        assert [c['id'] for c in doc['data']['cycles']] == [c['id'] for c in orig_cycles]
+        assert doc['data']['settings'] == {'language': 'pt-BR', 'motion': 'off', 'reminder_enabled': True, 'notice_days': 3}
+        assert doc['data']['theme'] == 'dark'
+        Path('/tmp/gastrack-e2e-backup.pdf').write_bytes(zf.read('Backup_2026-11-23.pdf'))
+        assert subprocess.run(['qpdf', '--check', '/tmp/gastrack-e2e-backup.pdf'], capture_output=True).returncode == 0, 'qpdf recusou o PDF'
+        txt = subprocess.run(['pdftotext', '-layout', '/tmp/gastrack-e2e-backup.pdf', '-'], capture_output=True, text=True).stdout
+        for needle in ['GasTrack', 'Gerado em', '0.1.0', 'Versão do formato de backup', '6', '2026-10-05', 'em andamento', doc['integrity']['data_sha256'][:32], 'Tema', 'Escuro']:
+            assert needle in txt, (needle, txt[:600])
+        # ida e volta: apaga o ambiente, importa, compara
+        page.evaluate('localStorage.clear()'); page.reload()
+        settings(page, 'Dados')
+        page.locator('#backup-file').set_input_files(str(zpath))
+        expect(dialog(page)).to_contain_text('Backup encontrado e verificado')
+        expect(dialog(page)).to_contain_text('0.1.0')
+        expect(dialog(page)).to_contain_text('2026-11-23')
+        confirm = dialog(page).get_by_role('button', name='Restaurar backup')
+        expect(confirm).to_be_disabled()
+        dialog(page).get_by_role('button', name='Cancelar').click()   # cancelar: nada muda
+        assert stored(page)['c'] is None and stored(page)['s'] is None
+        page.locator('#backup-file').set_input_files(str(zpath))
+        dialog(page).get_by_label('Entendo que os dados atuais serão substituídos.').check()
+        confirm.click()
+        toast(page, 'Backup restaurado: 6 ciclos.')
+        after = stored(page)
+        assert _j.loads(after['c'])['cycles'] == _j.loads(before['c'])['cycles']
+        assert _j.loads(after['s']) == _j.loads(before['s']) and after['t'] == 'dark'
+        # recusas: lixo, ZIP corrompido, ZIP sem os arquivos, entrada extra, JSON adulterado, versao futura
+        good = zpath.read_bytes()
+        corrupt = bytearray(good); corrupt[200] ^= 0xFF
+        def mk(entries):
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, 'w') as z:
+                for n, d in entries: z.writestr(n, d)
+            return b.getvalue()
+        pdf, js = zf.read('Backup_2026-11-23.pdf'), zf.read('Backup_2026-11-23.json')
+        tampered = _j.loads(js); tampered['data']['theme'] = 'light'
+        future = _j.loads(js); future['backup_format_version'] = 2
+        cases = [('lixo.zip', b'isto nao e um zip, mas e comprido o suficiente para parecer', 'não é um ZIP válido'),
+                 ('corrompido.zip', bytes(corrupt), 'corrompido'),
+                 ('truncado.zip', good[:len(good) // 2], 'ZIP válido'),
+                 ('sem-pdf.zip', mk([('Backup_2026-11-23.json', js)]), 'não contém os dois arquivos'),
+                 ('extra.zip', mk([('Backup_2026-11-23.pdf', pdf), ('Backup_2026-11-23.json', js), ('x.txt', 'x')]), 'inesperados'),
+                 ('caminho.zip', mk([('../Backup_2026-11-23.pdf', pdf), ('Backup_2026-11-23.json', js)]), 'inseguras'),
+                 ('adulterado.zip', mk([('Backup_2026-11-23.pdf', pdf), ('Backup_2026-11-23.json', _j.dumps(tampered))]), 'integridade'),
+                 ('futuro.zip', mk([('Backup_2026-11-23.pdf', pdf), ('Backup_2026-11-23.json', _j.dumps(future))]), 'versão mais nova')]
+        snapshot = stored(page)
+        for name, data, msg in cases:
+            p = Path('/tmp/gastrack-e2e-' + name); p.write_bytes(data)
+            page.locator('#backup-file').set_input_files(str(p))
+            expect(page.locator('#backup-error')).to_contain_text(msg)
+            expect(dialog(page)).to_have_count(0)
+            assert stored(page) == snapshot, name
+        assert not [e for e in errs if 'Failed to load resource' not in e], errs
+        ok('backup ZIP: criar, PDF/JSON conferidos, ida e volta, cancelar e 8 recusas sem alterar dados')
+        ctx.close()
+
+        # 21. Backup no Android (plugin nativo simulado): pasta "GasTrack Backups", nomes unicos no mesmo dia, nada sobrescrito
+        ctx, page, errs = new_page(browser, url)
+        ctx.add_init_script("""
+          window.__files = {}; window.__calls = [];
+          window.Capacitor = { isNativePlatform: () => true, Plugins: { GasTrackBackupStorage: {
+            exists: async ({folder, name}) => ({ exists: (folder + '/' + name) in window.__files }),
+            save: async ({folder, name, data}) => { window.__calls.push(folder); const k = folder + '/' + name;
+              if (k in window.__files) throw new Error('exists'); window.__files[k] = data;
+              return { name, path: 'Documents/' + k, uri: 'content://media/external_primary/file/' + Object.keys(window.__files).length, size: data.length }; },
+            openFolder: async ({folder}) => { window.__opened = ['folder', folder]; },
+            openFile: async ({uri}) => { window.__opened = ['file', uri]; } } } };
+        """)
+        page.reload()
+        seed(page, orig_cycles)
+        settings(page, 'Dados')
+        expect(page.get_by_role('button', name='Baixar arquivo')).to_have_count(0)
+        for _ in range(3):
+            page.get_by_role('button', name='Criar backup', exact=True).click()
+            expect(dialog(page)).to_contain_text('Backup salvo')
+            expect(dialog(page)).to_contain_text('Documentos/GasTrack Backups')
+            expect(dialog(page)).to_contain_text('Gravado e conferido')
+            if _ == 0:
+                dialog(page).get_by_role('button', name='Abrir pasta').click()
+                assert page.evaluate('window.__opened') == ['folder', 'GasTrack Backups']
+                dialog(page).get_by_role('button', name='Abrir arquivo').click()
+                assert page.evaluate('window.__opened')[0] == 'file'
+            dialog(page).get_by_role('button', name='Fechar').click()
+        names = sorted(page.evaluate('Object.keys(window.__files)'))
+        assert len(names) == 3 and len(set(names)) == 3, names
+        assert all(n.startswith('GasTrack Backups/GasTrack_Backup_2026-11-23') and n.endswith('.zip') for n in names), names
+        assert 'GasTrack Backups/GasTrack_Backup_2026-11-23.zip' in names
+        assert set(page.evaluate('window.__calls')) == {'GasTrack Backups'}
+        expect(page.locator('#backup-last')).to_contain_text('Documentos/GasTrack Backups')
+        expect(page.locator('#backup-last')).to_contain_text('GasTrack_Backup_2026-11-23_')
+        page.locator('#backup-last').get_by_role('button', name='Abrir pasta').click()
+        saved = base64.b64decode(page.evaluate('window.__files["GasTrack Backups/GasTrack_Backup_2026-11-23.zip"]'))
+        assert zipfile.ZipFile(io.BytesIO(saved)).testzip() is None
+        assert [c['id'] for c in _j.loads(zipfile.ZipFile(io.BytesIO(saved)).read('Backup_2026-11-23.json'))['data']['cycles']] == [c['id'] for c in orig_cycles]
+        # falha ao gravar: mensagem clara, nenhum arquivo parcial, dados intactos
+        page.evaluate('() => { window.Capacitor.Plugins.GasTrackBackupStorage.save = async () => { throw new Error("EACCES"); }; }')
+        n_before = len(page.evaluate('Object.keys(window.__files)'))
+        page.get_by_role('button', name='Criar backup', exact=True).click()
+        expect(page.locator('#backup-error')).to_contain_text('Não foi possível salvar o backup')
+        assert len(page.evaluate('Object.keys(window.__files)')) == n_before
+        assert not [e for e in errs if 'Failed to load resource' not in e], errs
+        ok('backup Android (plugin simulado): pasta GasTrack Backups, 3 backups no mesmo dia sem sobrescrever, falha de gravacao tratada')
+        ctx.close()
+
         browser.close()
     server.shutdown()
     print(f'E2E OK: {len(checks)} verificacoes')

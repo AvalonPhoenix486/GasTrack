@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -27,7 +29,13 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Install Pillow (image optimization and APK checks)
+        # zopfli e opcional: sem ele o script recomprime com zlib nivel 9 (arquivos um pouco maiores)
+        run: |
+          python3 -m pip install --quiet pillow==12.3.0 numpy
+          python3 -m pip install --quiet zopfli || echo '::warning::zopfli indisponivel; usando zlib'
 
       - name: Build web app
         run: npm run build:web
@@ -35,12 +43,40 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Generate app icon and splash screen
+        # Fontes: assets/native/*.png (mestres) -> mipmap/drawable do projeto android/; splash do Android 12+; otimizacao dos PNGs
+        run: npm run assets:android
+
+      - name: Verify native resources
+        run: node scripts/verify-android-resources.mjs
+
       - name: Sync Capacitor
         run: npx cap sync android
+
+      - name: Verify backup storage plugin is registered
+        run: |
+          cat android/app/src/main/assets/capacitor.plugins.json
+          grep -q 'GasTrackBackupStoragePlugin' android/app/src/main/assets/capacitor.plugins.json
 
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
+
+      - name: Verify icon and splash inside the APK
+        run: |
+          AAPT2="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | sort -V | tail -1)"
+          echo "aapt2: $AAPT2"
+          python3 scripts/verify-apk-icons.py android/app/build/outputs/apk/debug/app-debug.apk "$AAPT2"
+
+      - name: Verify backup storage plugin inside the APK
+        run: |
+          mkdir -p /tmp/apk-dex && cd /tmp/apk-dex
+          unzip -q -o "$GITHUB_WORKSPACE"/android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' 'AndroidManifest.xml'
+          grep -l 'com/avalonphoenix486/gastrack/backupstorage/GasTrackBackupStoragePlugin' classes*.dex
+          grep -q 'GasTrackBackupStorage' classes*.dex
+
+      - name: Report APK size
+        run: python3 scripts/report-apk-size.py android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -48,3 +84,50 @@ jobs:
           name: GasTrack-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  backup-storage-device:
+    # Prova o armazenamento REAL (MediaStore) em emulador: teste instrumentado do plugin + conferencia pelo shell.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [28, 29, 35]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web app and add Android platform
+        run: |
+          npm run build:web
+          npx cap add android
+          npx cap sync android
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Instrumented storage test and file check on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          script: |
+            sh -c "cd android && ./gradlew :gastrack-backup-storage:connectedDebugAndroidTest --stacktrace"
+            sh scripts/verify-device-backup.sh
