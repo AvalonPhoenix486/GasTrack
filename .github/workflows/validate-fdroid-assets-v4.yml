@@ -1,0 +1,89 @@
+name: Validate Capacitor assets v4 for F-Droid
+
+on:
+  push:
+    branches: [audit/fdroid-assets-v4]
+    paths-ignore:
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated candidate
+        uses: actions/checkout@v4
+        with:
+          ref: audit/fdroid-assets-v4
+          persist-credentials: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+
+      - name: Regenerate lockfile for assets v4
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Validate dependency tree
+        run: npm ls
+
+      - name: Run npm security audit
+        run: |
+          npm audit --json > npm-audit-assets-v4.json || true
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit-assets-v4.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          const levels = ['critical', 'high', 'moderate', 'low', 'info'];
+          const lines = ['## npm audit after @capacitor/assets 4.0.0', '', ...levels.map(level => `- **${level}:** ${counts[level] ?? 0}`), ''];
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            lines.push(`- **${name}**: ${item.severity}; direct: ${item.isDirect}; affected: ${item.range}; fix: ${JSON.stringify(item.fixAvailable)}`);
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+          console.log(lines.join('\n'));
+          NODE
+
+      - name: Run TypeScript checks and tests
+        run: |
+          npm run typecheck
+          npm test
+          npm run build:web
+
+      - name: Prepare Android project and image tooling
+        run: |
+          python3 -m pip install --quiet pillow==12.3.0 numpy
+          python3 -m pip install --quiet zopfli || echo '::warning::zopfli unavailable; using zlib'
+          npx cap add android
+
+      - name: Generate Android icon and splash with assets v4
+        run: npm run assets:android
+
+      - name: Verify generated native resources
+        run: node scripts/verify-android-resources.mjs
+
+      - name: Commit regenerated lockfile
+        run: |
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfile already matches package.json."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: lock Capacitor assets v4 dependency tree"
+            git push origin HEAD:audit/fdroid-assets-v4
+          fi
+
+      - name: Upload npm audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-assets-v4
+          path: npm-audit-assets-v4.json
+          if-no-files-found: error
