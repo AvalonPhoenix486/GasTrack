@@ -39,7 +39,7 @@ test('workflow e package.json: etapas apontam para arquivos existentes e rodam a
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; devDependencies: Record<string, string> };
   assert.ok(pkg.devDependencies['@capacitor/assets']);
   assert.match(pkg.scripts['assets:android'] ?? '', /--assetPath assets\/native/);
-  assert.match(pkg.scripts['assets:android'] ?? '', /android-native-resources\.mjs && python3 scripts\/optimize-android-pngs\.py$/); // otimiza depois de gerar tudo
+  assert.match(pkg.scripts['assets:android'] ?? '', /android-native-resources\\.mjs && python3 scripts\\/optimize-android-pngs\\.py && node scripts\\/remove-implied-read-permission\\.mjs$/); // otimiza depois de gerar tudo
   assert.match(wf, /pillow==/);
   for (const f of new Set((pkg.scripts['assets:android'] ?? '').match(/scripts\/[\w.-]+/g))) assert.ok(existsSync(`${root}${f}`), f);
 });
