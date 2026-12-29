@@ -30,5 +30,6 @@
   },
   "overrides": {
     "node-html-parser": "9.0.23"
-  }
+  },
+  "license": "GPL-3.0-or-later"
 }
