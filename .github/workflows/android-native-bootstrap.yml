@@ -1,0 +1,88 @@
+name: Android Native Project Bootstrap
+
+on:
+  push:
+    branches: [migration/android-native-bootstrap]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Python image tooling
+        run: |
+          python3 -m pip install --quiet pillow==12.3.0 numpy
+          python3 -m pip install --quiet zopfli || echo '::warning::zopfli unavailable; using zlib'
+
+      - name: Install locked npm dependencies
+        run: npm ci
+
+      - name: Build web application
+        run: npm run build:web
+
+      - name: Generate native Android project from locked Capacitor CLI
+        run: npx cap add android
+
+      - name: Generate and validate native resources
+        run: |
+          npm run assets:android
+          node scripts/verify-android-resources.mjs
+
+      - name: Synchronize Capacitor and local plugin
+        run: |
+          npx cap sync android
+          grep -q 'GasTrackBackupStoragePlugin' android/app/src/main/assets/capacitor.plugins.json
+
+      - name: Build debug and unsigned release APKs
+        working-directory: android
+        run: ./gradlew assembleDebug assembleRelease --no-daemon
+
+      - name: Validate release manifest permissions
+        run: |
+          set -euo pipefail
+          AAPT2="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | sort -V | tail -1)"
+          "$AAPT2" dump permissions app/build/outputs/apk/release/app-release-unsigned.apk > /tmp/release-permissions.txt
+          if grep -q 'android.permission.READ_EXTERNAL_STORAGE' /tmp/release-permissions.txt; then
+            cat /tmp/release-permissions.txt
+            echo 'Unexpected READ_EXTERNAL_STORAGE permission'
+            exit 1
+          fi
+        working-directory: android
+
+      - name: Package reviewed native project source
+        run: |
+          tar -czf gastrack-android-native-source.tar.gz \
+            --exclude='android/.gradle' \
+            --exclude='android/.idea' \
+            --exclude='android/local.properties' \
+            --exclude='android/**/build' \
+            --exclude='android/build' \
+            android
+
+      - name: Upload generated native source and APK validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gastrack-android-native-bootstrap
+          path: |
+            gastrack-android-native-source.tar.gz
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
