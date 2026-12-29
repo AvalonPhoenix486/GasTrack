@@ -94,6 +94,7 @@ jobs:
           mkdir -p audit-report
           "$AAPT2" dump badging "$APK" > audit-report/release-badging.txt
           "$AAPT2" dump permissions "$APK" > audit-report/release-permissions.txt
+          if grep -q "android.permission.READ_EXTERNAL_STORAGE" audit-report/release-permissions.txt; then echo "READ_EXTERNAL_STORAGE unexpectedly present"; exit 1; fi
           "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml > audit-report/release-manifest-tree.txt
           cp android/app/build/outputs/logs/manifest-merger-release-report.txt audit-report/release-manifest-merger-report.txt
           sha256sum "$APK" > audit-report/release-sha256.txt
