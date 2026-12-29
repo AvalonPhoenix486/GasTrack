@@ -86,7 +86,7 @@ jobs:
           if-no-files-found: error
 
   backup-storage-device:
-    # Prova o armazenamento REAL (MediaStore) em emulador: teste instrumentado do plugin + conferencia pelo shell.
+    # Prova o armazenamento REAL (MediaStore) em emulador: teste instrumentado do plugin + conferencia pelo shell. Requer package-lock sincronizado com npm ci.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
