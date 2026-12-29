@@ -100,8 +100,28 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add android/
-          git add -f android/capacitor-cordova-android-plugins/
+
+          # Rebase on the latest branch tip in case another documentation commit
+          # landed while this build was running.
+          git fetch origin "$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
+
+          # Keep build outputs/caches out of source control. The generated
+          # Cordova compatibility module is ignored by Capacitor's template,
+          # so add only its source/configuration files explicitly.
+          git add -A android/ -- ':!android/**/build/**' ':!android/build/**'
+          git add -f -- \
+            android/capacitor-cordova-android-plugins/build.gradle \
+            android/capacitor-cordova-android-plugins/cordova.variables.gradle \
+            android/capacitor-cordova-android-plugins/src/main/AndroidManifest.xml \
+            android/capacitor-cordova-android-plugins/src/main/java/.gitkeep \
+            android/capacitor-cordova-android-plugins/src/main/res/.gitkeep
+          # These generated files are required for the native plugin registry
+          # and Capacitor runtime configuration.
+          git add -f -- \
+            android/app/src/main/assets/capacitor.plugins.json \
+            android/app/src/main/assets/capacitor.config.json \
+            android/app/src/main/res/xml/config.xml
           if git diff --cached --quiet; then
             echo "No native source changes to commit."
           else
