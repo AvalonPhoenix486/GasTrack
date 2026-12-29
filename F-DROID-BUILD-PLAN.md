@@ -13,6 +13,13 @@ The current GitHub Actions workflow is not yet a suitable F-Droid build recipe:
 4. The custom resource script `scripts/android-native-resources.mjs` edits generated Android XML and copies generated PNG assets into the generated Gradle project.
 5. The current workflow therefore builds from a combination of committed source plus a dynamically generated native project. A successful GitHub Actions run does not prove that F-Droid can reproduce the APK offline.
 
+## Progress on 2026-12-29
+
+- Created the isolated branch `migration/android-native-bootstrap` from audited commit `3b10105c9b93b6346c35f92be15655db86a3af6e`.
+- Added `.github/workflows/android-native-bootstrap.yml`. It generates the Android project using the locked Capacitor CLI, runs the existing native-resource preparation and verification, syncs the local backup plugin, builds debug and unsigned release APKs, checks the release manifest, and uploads a source archive for review.
+- Workflow run: https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52598038231. At the time of this note it is queued, so no generation or build result is claimed.
+- The generated `android/` tree has not yet been committed. The source archive must be inspected before committing any generated files.
+
 ## Recommended migration strategy
 
 Prefer a checked-in, reviewed Android Gradle project over generating the Android project from scratch during the F-Droid build.
