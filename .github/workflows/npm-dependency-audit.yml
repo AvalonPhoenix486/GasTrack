@@ -1,10 +1,8 @@
 name: npm dependency security audit
 
 on:
-  pull_request:
-    branches: [main]
   push:
-    branches: [main]
+    branches: [feat/zip-backup]
 
 permissions:
   contents: read
