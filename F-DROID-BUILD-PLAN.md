@@ -12,27 +12,30 @@ The local plugin is `file:plugins/gastrack-backup-storage`. Generated Gradle set
 
 ## Progress on 2026-12-29
 
-- Created isolated branch `migration/android-native-bootstrap` from audited baseline `3b10105c9b93b6346c35f92be15655db86a3af6e`.
-- The first bootstrap workflow run, [52598038231](https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52598038231), completed successfully.
-- Confirmed successful steps: `npm ci` (152 packages audited, zero vulnerabilities in this run), web TypeScript build, Capacitor Android project generation, native resource generation, Capacitor sync, local backup plugin registration, Debug and unsigned Release APK builds, and AAPT2 validation that `READ_EXTERNAL_STORAGE` is absent.
-- The build completed with Gradle 8.14.3 and Android Gradle Plugin 8.13.0. The generated project retains app ID `com.avalonphoenix486.gastrack`, versionCode `1`, and versionName `1.0`.
-- Artifact [gastrack-android-native-bootstrap](https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52598038231/artifacts/18179190750) was downloaded and inspected. It contains the generated Android source archive, Debug APK, and unsigned Release APK. Artifact ZIP SHA-256: `89a3968967c6da2399207c8380316c26dd6237d1e95c7ffe35594c0d9d49f205`.
-- Unsigned Release APK SHA-256: `ec8bf14f0c0127be916a3654917cb9e5e6a35f04b73eaa849bc883d2076f3eaf`. This matches the previously audited unsigned APK. It is not signed and is not for distribution.
-- The archive includes Gradle wrapper scripts/JAR/properties, app Gradle configuration, manifest, generated resources, and Capacitor settings. It intentionally excludes build outputs and caches. It is an Android subtree archive, not a standalone repository snapshot.
-- The first workflow run used commit `b76ed0b6cf37074f050c3290d79d0b6d255326be`, before the generated-source commit step was added. Current branch head is `36f80ec2e81e35ba9e7e10e20b0600ba4f1f7fee`; the current workflow grants contents write permission and includes a guarded commit step for the generated `android/` source tree. A new push-triggered run is required to validate that step.
-- The project source license decision is no longer pending: the maintainer selected GPL-3.0-or-later for project source and the local plugin. Original artwork is separately documented as CC BY-SA 4.0; Gelasio is separately identified under OFL-1.1. Third-party notices remain incomplete.
+- Created isolated branch `migration/android-native-bootstrap` from audited baseline `3b10105c9b93b6346c35f92be15655db86a3af6e`. Protected branches, tags, release, signing identity, and draft PR remain unchanged.
+- Bootstrap run [52598038231](https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52598038231) proved the generated Android project builds: `npm ci`, web build, native resource generation, Capacitor sync, local backup plugin registration, Debug and unsigned Release APKs, and AAPT2 permission validation all passed.
+- The first automatic source-commit attempts exposed Git's handling of ignored build directories. The workflow's staging logic was corrected to enumerate only source/configuration files and explicitly include required generated Capacitor registry/configuration files.
+- Run [52609650872](https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52609650872) then passed every step, including the guarded commit of the Android project. The generated native project is now committed at [`4dd67718c0b8273133a8c7d659ea8caa0d4e261e`](https://github.com/AvalonPhoenix486/GasTrack/commit/4dd67718c0b8273133a8c7d659ea8caa0d4e261e).
+- The committed `android/` tree includes the Gradle wrapper scripts/JAR/properties, Gradle settings/build files, app manifest and Java entry point, reviewed launcher/splash/theme resources, Capacitor configuration/plugin registry, and the generated Cordova compatibility module configuration. Build outputs, caches, local SDK paths, and signing secrets are excluded.
+- Follow-up cleanup removed unused Google Services Gradle plugin resolution and Capacitor's sample tests (the sample instrumented test asserted the wrong application ID). These changes are isolated to the migration branch.
+- The project still uses the locked npm dependencies for Capacitor Android, Capacitor App, and the local `gastrack-backup-storage` plugin. The generated Gradle settings point into `node_modules` and the repository's `plugins/` folder; this is a known remaining F-Droid build-system dependency, not an offline-build pass.
+- The successful run's artifact [gastrack-android-native-bootstrap](https://github.com/AvalonPhoenix486/GasTrack/actions/runs/52609650872/artifacts/18184255279) was downloaded and inspected. Artifact ZIP SHA-256: `62915e4ff27321a0d12c7633e97050b8f1cb30427a44179f7932eb79a2a3cc09`.
+- Unsigned Release APK: 6,300,310 bytes; SHA-256 `ec8bf14f0c0127be916a3654917cb9e5e6a35f04b73eaa849bc883d2076f3eaf`. This matches the previously audited unsigned APK. It is unsigned and not for distribution.
+- App ID `com.avalonphoenix486.gastrack`, versionCode `1`, versionName `1.0` remain unchanged. The release APK again passed the check that `READ_EXTERNAL_STORAGE` is absent.
+- Current branch head before the next clean-checkout validation is `9128fb95fd4a9f7bd6a30efd14a6168f73f1f2b9`.
+- The project source license is `GPL-3.0-or-later`; original artwork is separately documented as `CC BY-SA 4.0`; Gelasio is separately identified under `OFL-1.1`. Complete third-party notices remain outstanding.
 
 ## Stage A: freeze and review the native project
 
-- Generate the Android project from the locked Capacitor versions in `package-lock.json`.
-- Register and sync the local backup-storage plugin.
-- Run native resource preparation and verification.
-- Commit the generated Android Gradle project and wrapper as source, excluding build outputs, caches, local SDK paths, machine-specific files, and signing secrets.
-- Record the generator versions and exact source commit.
-- Review Gradle files, manifests, plugin module, generated resources, and binary wrapper provenance.
-- Validate a clean checkout can build without `npx cap add android`.
+- [x] Generate the Android project from the locked Capacitor versions in `package-lock.json`.
+- [x] Register and sync the local backup-storage plugin.
+- [x] Run native resource preparation and verification.
+- [x] Commit the generated Android Gradle project and wrapper as source, excluding build outputs, caches, local SDK paths, machine-specific files, and signing secrets.
+- [x] Record the generator versions and exact source commit.
+- [x] Review the generated Gradle files, manifest, plugin registry, native resources, and wrapper configuration.
+- [ ] Validate a fresh checkout builds using the committed project without running `npx cap add android`.
 
-The current workflow now contains a guarded source-commit step on this isolated branch. This step must pass before Stage A is considered complete.
+The next push-triggered validation is deliberately a documentation-only commit: it reruns CI against the branch with the committed Android project already present, so the workflow must reuse that project rather than generate a new one.
 
 ## Stage B: remove build-time asset generation
 
